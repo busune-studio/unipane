@@ -43,8 +43,8 @@ private struct GeneralSettings: View {
     @AppStorage(SettingsKey.appearance) private var appearance = "system"
     @AppStorage(SettingsKey.autoPiP) private var autoPiP = true
     @AppStorage(SettingsKey.nativeInset) private var nativeInset = 10.0
-    @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
-    @State private var loginError: String?
+    @ViewState private var launchAtLogin = SMAppService.mainApp.status == .enabled
+    @ViewState private var loginError: String?
 
     var body: some View {
         Form {
@@ -94,7 +94,7 @@ private struct GeneralSettings: View {
 
 private struct AppsSettings: View {
     @EnvironmentObject private var model: HubModel
-    @State private var showingAdd = false
+    @ViewState private var showingAdd = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -119,8 +119,8 @@ private struct AppRow: View {
     @EnvironmentObject private var model: HubModel
     let item: HubItem
     let index: Int
-    @State private var name = ""
-    @State private var address = ""
+    @ViewState private var name = ""
+    @ViewState private var address = ""
 
     var body: some View {
         HStack(spacing: 10) {

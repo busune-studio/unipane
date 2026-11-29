@@ -301,7 +301,7 @@ struct AddAppSheet: View {
 
     @EnvironmentObject private var model: HubModel
     @Environment(\.dismiss) private var dismiss
-    @State private var mode: Mode = .services
+    @ViewState private var mode: Mode = .services
 
     var body: some View {
         VStack(spacing: 0) {
@@ -366,8 +366,8 @@ struct InstalledApp: Identifiable, Hashable {
 struct MacAppPicker: View {
     let onPick: (HubItem) -> Void
     @EnvironmentObject private var model: HubModel
-    @State private var apps: [InstalledApp] = []
-    @State private var query = ""
+    @ViewState private var apps: [InstalledApp] = []
+    @ViewState private var query = ""
 
     private var added: Set<String> {
         Set(model.apps.compactMap { if case .native(let id, _) = $0.kind { id } else { nil } })
@@ -418,8 +418,8 @@ struct MacAppPicker: View {
 
 struct WebAppForm: View {
     let onAdd: (HubItem) -> Void
-    @State private var name = ""
-    @State private var address = ""
+    @ViewState private var name = ""
+    @ViewState private var address = ""
 
     private var url: URL? {
         let trimmed = address.trimmingCharacters(in: .whitespaces)

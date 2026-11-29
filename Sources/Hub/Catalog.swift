@@ -61,7 +61,7 @@ struct CatalogService: Identifiable, Hashable {
 struct WebServicePicker: View {
     let onPick: (HubItem, URL?) -> Void
     @EnvironmentObject private var model: HubModel
-    @State private var query = ""
+    @ViewState private var query = ""
 
     private var addedHosts: Set<String> {
         Set(model.apps.compactMap { $0.webURL?.host })

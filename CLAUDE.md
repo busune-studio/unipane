@@ -10,7 +10,8 @@ Necdet'in kişisel macOS uygulaması: iş günü boyunca kullandığı az sayıd
 - Kod yorumları **İngilizce** ve **yalnızca gerektiğinde** (kodun kendisinin anlatamadığı "neden"). Türkçe yorum, bölüm başlığı (`// MARK:`), anlatıcı yorum yok.
 - Arayüz metinleri Türkçe.
 - Swift 6 araç zinciri, dil modu Swift 5 (`Package.swift`). Minimum macOS 15.
-- Xcode projesi yok; SwiftPM + `scripts/build-app.sh`.
+- Xcode projesi yok; SwiftPM + `scripts/build-app.sh`. Proje yalnızca Command Line Tools ile de derlenebilmeli.
+- **`@State` kullanma, `@ViewState` kullan.** Yeni SDK'larda `@State` bir makro ve eklentisi yalnızca Xcode'da var; Command Line Tools ile derleme kırılıyor. Aynı nedenle diğer SwiftUI makrolarından (`@Entry`, `@Animatable`, `#Preview`) kaçın. Kontrol: `DEVELOPER_DIR=/Library/Developer/CommandLineTools swift build -c release`.
 
 ## Ürün ilkeleri
 - **Az uygulama, hızlı geçiş.** Amaç her şeyi toplamak değil; 4–6 ana uygulama arasında anında geçmek. (Shift deneyimi: çok şey eklenince geçiş yine yorucu oldu.)

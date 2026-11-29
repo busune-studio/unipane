@@ -13,7 +13,7 @@
 
 ## Gereksinimler
 - macOS 15 veya üstü
-- Xcode **veya** Command Line Tools (Swift 6): `xcode-select --install`
+- Command Line Tools (Swift 6) yeterli: `xcode-select --install`. Xcode da olur.
 
 ## Derleme
 ```bash
