@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 import WebKit
 
 struct ContentView: View {
@@ -7,16 +8,18 @@ struct ContentView: View {
     var body: some View {
         HStack(spacing: 0) {
             Sidebar()
-            Group {
-                if let session = model.currentSession {
-                    VStack(spacing: 0) {
-                        NavBar(session: session)
-                        WebStage(model: model, selected: session)
-                    }
-                } else {
+            ZStack {
+                VStack(spacing: 0) {
+                    if let session = model.currentSession { NavBar(session: session) }
+                    WebStage(selected: model.currentSession)
+                }
+                if let item = model.selectedItem, item.isNative {
+                    NativePlaceholder(item: item, host: model.native)
+                } else if model.apps.isEmpty {
                     EmptyState()
                 }
             }
+            .background(ContentAnchor { model.native.updateContentFrame($0) })
             .background(Color(nsColor: .windowBackgroundColor))
             .clipShape(.rect(cornerRadius: 10))
             .padding([.top, .bottom, .trailing], 8)
@@ -55,7 +58,7 @@ struct Sidebar: View {
 
 struct AppButton: View {
     @EnvironmentObject private var model: HubModel
-    let app: WebApp
+    let app: HubItem
     let index: Int
 
     private var isSelected: Bool { model.selectedID == app.id }
@@ -83,7 +86,7 @@ struct AppButton: View {
 }
 
 struct AppIcon: View {
-    let app: WebApp
+    let app: HubItem
     let image: NSImage?
 
     var body: some View {
@@ -108,7 +111,7 @@ struct NavBar: View {
             navButton(session.isLoading ? "xmark" : "arrow.clockwise", "Yenile (⌘R)", enabled: true) {
                 if session.isLoading { session.webView.stopLoading() } else { session.webView.reload() }
             }
-            Text(session.title.isEmpty ? session.app.name : session.title)
+            Text(session.title.isEmpty ? session.name : session.title)
                 .font(.system(size: 12, weight: .medium))
                 .lineLimit(1)
                 .padding(.leading, 6)
@@ -117,6 +120,7 @@ struct NavBar: View {
                 .foregroundStyle(.tertiary)
                 .lineLimit(1)
             Spacer()
+            navButton("pip.enter", "Resim içinde resim (⌃⌘P)", enabled: true) { session.togglePictureInPicture() }
             navButton("arrow.up.right.square", "Tarayıcıda aç (⇧⌘O)", enabled: session.url != nil) { session.openExternally() }
         }
         .padding(.horizontal, 8)
@@ -140,9 +144,9 @@ struct NavBar: View {
     }
 }
 
+// Web views stay attached to the window even when hidden so background playback keeps running.
 struct WebStage: NSViewRepresentable {
-    let model: HubModel
-    let selected: WebSession
+    let selected: WebSession?
 
     func makeNSView(context: Context) -> NSView {
         let container = NSView()
@@ -150,15 +154,101 @@ struct WebStage: NSViewRepresentable {
         return container
     }
 
+    final class Coordinator {
+        weak var current: NSView?
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
     func updateNSView(_ container: NSView, context: Context) {
-        let view = selected.webView
-        if view.superview !== container {
-            view.frame = container.bounds
-            view.autoresizingMask = [.width, .height]
-            container.addSubview(view)
+        let view = selected?.webView
+        context.coordinator.current = view
+        if let view {
+            if view.superview !== container {
+                view.frame = container.bounds
+                view.autoresizingMask = [.width, .height]
+            }
+            view.isHidden = false
+            container.addSubview(view, positioned: .above, relativeTo: nil)
+            DispatchQueue.main.async { view.window?.makeFirstResponder(view) }
         }
-        for sub in container.subviews { sub.isHidden = sub !== view }
-        DispatchQueue.main.async { view.window?.makeFirstResponder(view) }
+        // Hiding a page right away cancels a picture in picture request it just received, so outgoing pages stay visible behind the new one for a moment.
+        let coordinator = context.coordinator
+        for sub in container.subviews where sub !== view && !sub.isHidden {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak sub] in
+                guard let sub, sub !== coordinator.current else { return }
+                sub.isHidden = true
+            }
+        }
+    }
+}
+
+struct ContentAnchor: NSViewRepresentable {
+    let onChange: (CGRect) -> Void
+
+    func makeNSView(context: Context) -> AnchorView {
+        let view = AnchorView()
+        view.onChange = onChange
+        return view
+    }
+
+    func updateNSView(_ view: AnchorView, context: Context) {
+        view.onChange = onChange
+        view.report()
+    }
+
+    final class AnchorView: NSView {
+        var onChange: ((CGRect) -> Void)?
+        private var tokens: [NSObjectProtocol] = []
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            tokens.forEach(NotificationCenter.default.removeObserver)
+            tokens = []
+            guard let window else { return }
+            WindowFill.configure(window)
+            for name in [NSWindow.didMoveNotification, NSWindow.didResizeNotification, NSWindow.didChangeScreenNotification] {
+                tokens.append(NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
+                    MainActor.assumeIsolated { self?.report() }
+                })
+            }
+            report()
+        }
+
+        override func layout() {
+            super.layout()
+            report()
+        }
+
+        func report() {
+            guard let window else { return }
+            onChange?(window.convertToScreen(convert(bounds, to: nil)))
+        }
+    }
+}
+
+struct NativePlaceholder: View {
+    let item: HubItem
+    @ObservedObject var host: NativeAppHost
+    @EnvironmentObject private var model: HubModel
+
+    var body: some View {
+        VStack(spacing: 14) {
+            AppIcon(app: item, image: model.icons[item.id]).frame(width: 64, height: 64)
+            Text(item.name).font(.title3.weight(.semibold))
+            if !host.isTrusted {
+                Text("Pencereyi buraya yerleştirmek için Hub'a Erişilebilirlik izni ver.")
+                    .foregroundStyle(.secondary)
+                Button("İzin ver") { host.requestTrust() }
+                    .buttonStyle(.borderedProminent)
+            } else if let error = host.lastError {
+                Text(error).foregroundStyle(.secondary)
+            } else {
+                Button("Öne getir") { model.select(item.id) }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color(nsColor: .windowBackgroundColor))
     }
 }
 
@@ -171,12 +261,131 @@ struct EmptyState: View {
             Button("Uygulama ekle") { model.showingAddSheet = true }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color(nsColor: .windowBackgroundColor))
     }
 }
 
 struct AddAppSheet: View {
+    enum Mode: String, CaseIterable { case mac = "Mac uygulaması", web = "Web uygulaması" }
+
     @EnvironmentObject private var model: HubModel
     @Environment(\.dismiss) private var dismiss
+    @State private var mode: Mode = .mac
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Picker("", selection: $mode) {
+                ForEach(Mode.allCases, id: \.self) { Text($0.rawValue) }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .padding(16)
+
+            switch mode {
+            case .mac: MacAppPicker { add($0) }
+            case .web: WebAppForm { add($0) }
+            }
+
+            Divider()
+            HStack {
+                Spacer()
+                Button("Kapat") { dismiss() }.keyboardShortcut(.cancelAction)
+            }
+            .padding(12)
+        }
+        .frame(width: 460, height: 540)
+    }
+
+    private func add(_ item: HubItem) {
+        model.add(item)
+        dismiss()
+    }
+}
+
+struct InstalledApp: Identifiable, Hashable {
+    let name: String
+    let bundleID: String
+    let path: String
+    var id: String { path }
+
+    static func scan() -> [InstalledApp] {
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        let dirs = ["/Applications", "/Applications/Utilities", "/System/Applications", "/System/Applications/Utilities", "\(home)/Applications"]
+        var seen = Set<String>()
+        var result: [InstalledApp] = []
+        for dir in dirs {
+            guard let names = try? FileManager.default.contentsOfDirectory(atPath: dir) else { continue }
+            for name in names where name.hasSuffix(".app") {
+                let path = "\(dir)/\(name)"
+                guard let app = make(path: path), app.bundleID != Bundle.main.bundleIdentifier, seen.insert(app.bundleID).inserted else { continue }
+                result.append(app)
+            }
+        }
+        return result.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    }
+
+    static func make(path: String) -> InstalledApp? {
+        guard let bundle = Bundle(path: path), let bundleID = bundle.bundleIdentifier else { return nil }
+        let name = FileManager.default.displayName(atPath: path).replacingOccurrences(of: ".app", with: "")
+        return InstalledApp(name: name, bundleID: bundleID, path: path)
+    }
+}
+
+struct MacAppPicker: View {
+    let onPick: (HubItem) -> Void
+    @EnvironmentObject private var model: HubModel
+    @State private var apps: [InstalledApp] = []
+    @State private var query = ""
+
+    private var added: Set<String> {
+        Set(model.apps.compactMap { if case .native(let id, _) = $0.kind { id } else { nil } })
+    }
+
+    private var filtered: [InstalledApp] {
+        query.isEmpty ? apps : apps.filter { $0.name.localizedCaseInsensitiveContains(query) }
+    }
+
+    var body: some View {
+        VStack(spacing: 8) {
+            HStack {
+                TextField("Ara", text: $query).textFieldStyle(.roundedBorder)
+                Button("Diğer…", action: chooseFile)
+            }
+            .padding(.horizontal, 16)
+
+            List(filtered) { app in
+                HStack(spacing: 10) {
+                    Image(nsImage: NSWorkspace.shared.icon(forFile: app.path))
+                        .resizable().frame(width: 24, height: 24)
+                    Text(app.name)
+                    Spacer()
+                    if added.contains(app.bundleID) {
+                        Text("Ekli").foregroundStyle(.tertiary)
+                    } else {
+                        Button("Ekle") { pick(app) }
+                    }
+                }
+                .padding(.vertical, 2)
+            }
+        }
+        .task { apps = await Task.detached { InstalledApp.scan() }.value }
+    }
+
+    private func pick(_ app: InstalledApp) {
+        onPick(HubItem(name: app.name, kind: .native(bundleID: app.bundleID, path: app.path)))
+    }
+
+    private func chooseFile() {
+        let panel = NSOpenPanel()
+        panel.directoryURL = URL(fileURLWithPath: "/Applications")
+        panel.allowedContentTypes = [.application]
+        guard panel.runModal() == .OK, let url = panel.url, let app = InstalledApp.make(path: url.path) else { return }
+        pick(app)
+    }
+}
+
+struct WebAppForm: View {
+    let onAdd: (HubItem) -> Void
     @State private var name = ""
     @State private var address = ""
 
@@ -188,25 +397,26 @@ struct AddAppSheet: View {
         return url
     }
 
+    private var fallbackName: String {
+        url?.host?.replacingOccurrences(of: "www.", with: "") ?? ""
+    }
+
     var body: some View {
         Form {
             TextField("Adres", text: $address, prompt: Text("youtube.com"))
-            TextField("Ad", text: $name, prompt: Text(url?.host?.replacingOccurrences(of: "www.", with: "") ?? "YouTube"))
-        }
-        .formStyle(.grouped)
-        .frame(width: 380)
-        .toolbar {
-            ToolbarItem(placement: .cancellationAction) { Button("Vazgeç") { dismiss() } }
-            ToolbarItem(placement: .confirmationAction) {
+            TextField("Ad", text: $name, prompt: Text(fallbackName.isEmpty ? "YouTube" : fallbackName))
+            HStack {
+                Spacer()
                 Button("Ekle") {
                     guard let url else { return }
-                    let fallback = url.host?.replacingOccurrences(of: "www.", with: "") ?? url.absoluteString
-                    model.add(name: name.isEmpty ? fallback : name, url: url)
-                    dismiss()
+                    onAdd(HubItem(name: name.isEmpty ? fallbackName : name, kind: .web(url: url)))
                 }
+                .keyboardShortcut(.defaultAction)
                 .disabled(url == nil)
             }
         }
+        .formStyle(.grouped)
+        Spacer()
     }
 }
 

@@ -17,6 +17,10 @@ enum WebEngine {
         config.mediaTypesRequiringUserActionForPlayback = []
         config.preferences.isElementFullscreenEnabled = true
         config.preferences.javaScriptCanOpenWindowsAutomatically = true
+        // Private WebKit preference Safari uses; picture in picture is off for embedded web views otherwise.
+        if config.preferences.responds(to: NSSelectorFromString("_setAllowsPictureInPictureMediaPlayback:")) {
+            config.preferences.setValue(true, forKey: "allowsPictureInPictureMediaPlayback")
+        }
         return config
     }
 
@@ -29,7 +33,8 @@ enum WebEngine {
 
 @MainActor
 final class WebSession: NSObject, ObservableObject {
-    let app: WebApp
+    let name: String
+    let homeURL: URL
     let webView: WKWebView
 
     @Published private(set) var title = ""
@@ -43,8 +48,9 @@ final class WebSession: NSObject, ObservableObject {
     private let onIcon: (NSImage) -> Void
     private var iconFetched = false
 
-    init(app: WebApp, onIcon: @escaping (NSImage) -> Void) {
-        self.app = app
+    init(name: String, homeURL: URL, onIcon: @escaping (NSImage) -> Void) {
+        self.name = name
+        self.homeURL = homeURL
         self.onIcon = onIcon
         webView = WKWebView(frame: .zero, configuration: WebEngine.makeConfiguration())
         super.init()
@@ -54,8 +60,43 @@ final class WebSession: NSObject, ObservableObject {
         webView.allowsMagnification = true
         webView.isInspectable = true
         observe()
-        webView.load(URLRequest(url: app.url))
+        webView.load(URLRequest(url: homeURL))
     }
+
+    private enum PiPAction: String { case enter, exit, toggle }
+
+    // Uses the standard Picture-in-Picture API; WebKit's private toggle ignores pages that are being switched away from.
+    // Netflix keeps its <video> inside shadow roots, so the search walks them too.
+    private func pictureInPicture(_ action: PiPAction) {
+        let js = """
+        if (document.pictureInPictureElement) {
+          if (action !== 'enter') await document.exitPictureInPicture();
+          return 'active';
+        }
+        if (action === 'exit') return 'none';
+        const videos = [];
+        const walk = (root) => {
+          root.querySelectorAll('video').forEach(v => videos.push(v));
+          root.querySelectorAll('*').forEach(el => { if (el.shadowRoot) walk(el.shadowRoot); });
+        };
+        walk(document);
+        const playing = videos.find(v => !v.paused && !v.ended && !v.muted);
+        const target = playing ?? (action === 'toggle'
+          ? videos.sort((a, b) => b.clientWidth * b.clientHeight - a.clientWidth * a.clientHeight)[0]
+          : null);
+        if (!target) return 'no-video:' + videos.length;
+        target.disablePictureInPicture = false;
+        await target.requestPictureInPicture();
+        return 'entered';
+        """
+        webView.callAsyncJavaScript(js, arguments: ["action": action.rawValue], in: nil, in: .page)
+    }
+
+    func togglePictureInPicture() { pictureInPicture(.toggle) }
+
+    func enterPictureInPictureIfPlaying() { pictureInPicture(.enter) }
+
+    func exitPictureInPictureIfActive() { pictureInPicture(.exit) }
 
     private func observe() {
         let refresh: (WKWebView) -> Void = { [weak self] _ in
@@ -79,7 +120,7 @@ final class WebSession: NSObject, ObservableObject {
         isLoading = webView.isLoading
     }
 
-    func goHome() { webView.load(URLRequest(url: app.url)) }
+    func goHome() { webView.load(URLRequest(url: homeURL)) }
 
     func copyURL() {
         guard let url = webView.url else { return }
@@ -101,7 +142,7 @@ final class WebSession: NSObject, ObservableObject {
     fileprivate func popupClosed(_ popup: PopupWindow) { popups.removeAll { $0 === popup } }
 
     private func isSameSite(_ url: URL?) -> Bool {
-        WebEngine.baseDomain(url?.host) == WebEngine.baseDomain(app.url.host)
+        WebEngine.baseDomain(url?.host) == WebEngine.baseDomain(homeURL.host)
             || WebEngine.baseDomain(url?.host) == WebEngine.baseDomain(webView.url?.host)
     }
 
@@ -158,7 +199,7 @@ extension WebSession: WKUIDelegate {
     func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String,
                  initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping @MainActor () -> Void) {
         let alert = NSAlert()
-        alert.messageText = frame.request.url?.host ?? app.name
+        alert.messageText = frame.request.url?.host ?? name
         alert.informativeText = message
         alert.runModal()
         completionHandler()
@@ -167,7 +208,7 @@ extension WebSession: WKUIDelegate {
     func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String,
                  initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping @MainActor (Bool) -> Void) {
         let alert = NSAlert()
-        alert.messageText = frame.request.url?.host ?? app.name
+        alert.messageText = frame.request.url?.host ?? name
         alert.informativeText = message
         alert.addButton(withTitle: "Tamam")
         alert.addButton(withTitle: "Vazgeç")
@@ -208,7 +249,7 @@ final class PopupWindow: NSObject, WKUIDelegate, NSWindowDelegate {
         window.delegate = self
         webView.uiDelegate = self
         webView.isInspectable = true
-        window.title = owner.app.name
+        window.title = owner.name
     }
 
     func show() {

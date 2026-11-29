@@ -34,6 +34,10 @@ struct HubCommands: Commands {
             Button("Uygulama ekle…") { model.showingAddSheet = true }
                 .keyboardShortcut("n", modifiers: [.command, .shift])
         }
+        CommandGroup(after: .windowSize) {
+            Button("Ekranı doldur") { WindowFill.toggle(NSApp.windows.first { $0.isVisible && !$0.isSheet && $0.canBecomeMain }) }
+                .keyboardShortcut("f", modifiers: [.control, .command])
+        }
         CommandMenu("Gezinti") {
             Button("Geri") { model.currentSession?.webView.goBack() }
                 .keyboardShortcut("[", modifiers: .command)
@@ -43,6 +47,8 @@ struct HubCommands: Commands {
                 .keyboardShortcut("r", modifiers: .command)
             Button("Ana sayfaya dön") { model.currentSession?.goHome() }
                 .keyboardShortcut("h", modifiers: [.command, .shift])
+            Button("Resim içinde resim") { model.currentSession?.togglePictureInPicture() }
+                .keyboardShortcut("p", modifiers: [.control, .command])
             Divider()
             Button("Adresi kopyala") { model.currentSession?.copyURL() }
                 .keyboardShortcut("c", modifiers: [.command, .shift])

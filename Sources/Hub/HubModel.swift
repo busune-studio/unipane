@@ -1,25 +1,47 @@
 import AppKit
 import Combine
 
-struct WebApp: Identifiable, Codable, Hashable {
+struct HubItem: Identifiable, Codable, Hashable {
+    enum Kind: Codable, Hashable {
+        case web(url: URL)
+        case native(bundleID: String, path: String)
+    }
+
+    var id: UUID
+    var name: String
+    var kind: Kind
+
+    init(id: UUID = UUID(), name: String, kind: Kind) {
+        self.id = id
+        self.name = name
+        self.kind = kind
+    }
+
+    var webURL: URL? {
+        if case .web(let url) = kind { return url }
+        return nil
+    }
+
+    var isNative: Bool {
+        if case .native = kind { return true }
+        return false
+    }
+}
+
+private struct LegacyWebItem: Decodable {
     var id: UUID
     var name: String
     var url: URL
-
-    init(id: UUID = UUID(), name: String, url: URL) {
-        self.id = id
-        self.name = name
-        self.url = url
-    }
 }
 
 @MainActor
 final class HubModel: ObservableObject {
-    @Published private(set) var apps: [WebApp]
+    @Published private(set) var apps: [HubItem]
     @Published private(set) var selectedID: UUID?
     @Published private(set) var icons: [UUID: NSImage] = [:]
     @Published var showingAddSheet = false
 
+    let native = NativeAppHost()
     private var sessions: [UUID: WebSession] = [:]
 
     private static let supportDir: URL = {
@@ -31,53 +53,79 @@ final class HubModel: ObservableObject {
     private static var appsFile: URL { supportDir.appendingPathComponent("apps.json") }
     private static func iconFile(_ id: UUID) -> URL { supportDir.appendingPathComponent("icons/\(id.uuidString).png") }
 
-    static let defaultApps: [WebApp] = [
-        WebApp(name: "YouTube", url: URL(string: "https://www.youtube.com")!),
-        WebApp(name: "Netflix", url: URL(string: "https://www.netflix.com")!),
+    static let defaultApps: [HubItem] = [
+        HubItem(name: "YouTube", kind: .web(url: URL(string: "https://www.youtube.com")!)),
+        HubItem(name: "Netflix", kind: .web(url: URL(string: "https://www.netflix.com")!)),
     ]
 
     init() {
-        if let data = try? Data(contentsOf: Self.appsFile),
-           let saved = try? JSONDecoder().decode([WebApp].self, from: data) {
-            apps = saved
-        } else {
-            apps = Self.defaultApps
-        }
+        apps = Self.loadApps()
         for app in apps {
-            if let image = NSImage(contentsOf: Self.iconFile(app.id)) { icons[app.id] = image }
+            switch app.kind {
+            case .web:
+                if let image = NSImage(contentsOf: Self.iconFile(app.id)) { icons[app.id] = image }
+            case .native(_, let path):
+                icons[app.id] = NSWorkspace.shared.icon(forFile: path)
+            }
         }
         selectedID = apps.first?.id
+        if let first = apps.first, first.isNative { native.show(first) }
     }
 
-    var currentSession: WebSession? { selectedID.map(session(for:)) }
+    private static func loadApps() -> [HubItem] {
+        guard let data = try? Data(contentsOf: appsFile) else { return defaultApps }
+        if let items = try? JSONDecoder().decode([HubItem].self, from: data) { return items }
+        if let legacy = try? JSONDecoder().decode([LegacyWebItem].self, from: data) {
+            return legacy.map { HubItem(id: $0.id, name: $0.name, kind: .web(url: $0.url)) }
+        }
+        return defaultApps
+    }
 
-    func session(for id: UUID) -> WebSession {
-        if let existing = sessions[id] { return existing }
-        let app = apps.first { $0.id == id }!
-        let session = WebSession(app: app) { [weak self] image in self?.setIcon(image, for: id) }
+    var selectedItem: HubItem? { apps.first { $0.id == selectedID } }
+
+    var currentSession: WebSession? {
+        guard let item = selectedItem, item.webURL != nil else { return nil }
+        return session(for: item)
+    }
+
+    func session(for item: HubItem) -> WebSession {
+        if let existing = sessions[item.id] { return existing }
+        let id = item.id
+        let session = WebSession(name: item.name, homeURL: item.webURL!) { [weak self] image in self?.setIcon(image, for: id) }
         sessions[id] = session
         return session
     }
 
     func select(_ id: UUID) {
-        guard apps.contains(where: { $0.id == id }) else { return }
+        guard let item = apps.first(where: { $0.id == id }) else { return }
+        let previous = selectedItem
+        if let previous, previous.id != id { sessions[previous.id]?.enterPictureInPictureIfPlaying() }
+        sessions[id]?.exitPictureInPictureIfActive()
         selectedID = id
+        if let previous, previous.isNative, previous.id != id { native.hide(previous) }
+        if item.isNative {
+            native.show(item)
+        } else {
+            native.release()
+            NSApp.activate()
+        }
     }
 
-    func add(name: String, url: URL) {
-        let app = WebApp(name: name, url: url)
-        apps.append(app)
+    func add(_ item: HubItem) {
+        apps.append(item)
+        if case .native(_, let path) = item.kind { icons[item.id] = NSWorkspace.shared.icon(forFile: path) }
         save()
-        select(app.id)
+        select(item.id)
     }
 
     func remove(_ id: UUID) {
+        if let item = apps.first(where: { $0.id == id }), item.isNative, selectedID == id { native.release() }
         sessions[id]?.tearDown()
         sessions[id] = nil
         icons[id] = nil
         try? FileManager.default.removeItem(at: Self.iconFile(id))
         apps.removeAll { $0.id == id }
-        if selectedID == id { selectedID = apps.first?.id }
+        if selectedID == id, let first = apps.first { select(first.id) } else if apps.isEmpty { selectedID = nil }
         save()
     }
 
