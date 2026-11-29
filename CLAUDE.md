@@ -1,0 +1,72 @@
+# Hub (macOS, Swift)
+
+Necdet'in kişisel macOS uygulaması: iş günü boyunca kullandığı az sayıdaki uygulamayı (web servisleri ve native Mac uygulamaları) tek pencerede toplar, aralarında hızlı geçiş sağlar. Ticari ürün değil; kişisel proje. Daha önceki Electron sürümü konsept olarak `busune-studio/hub` reposunda duruyor, kodu kullanılmıyor.
+
+## İletişim
+- Türkçe yanıt ver. Kısa yaz: önce sonuç, sonra gerekirse detay.
+- Emin olmadığın varsayımı söyle, sessizce varsayma.
+
+## Kod kuralları
+- Kod yorumları **İngilizce** ve **yalnızca gerektiğinde** (kodun kendisinin anlatamadığı "neden"). Türkçe yorum, bölüm başlığı (`// MARK:`), anlatıcı yorum yok.
+- Arayüz metinleri Türkçe.
+- Swift 6 araç zinciri, dil modu Swift 5 (`Package.swift`). Minimum macOS 15.
+- Xcode projesi yok; SwiftPM + `scripts/build-app.sh`.
+
+## Ürün ilkeleri
+- **Az uygulama, hızlı geçiş.** Amaç her şeyi toplamak değil; 4–6 ana uygulama arasında anında geçmek. (Shift deneyimi: çok şey eklenince geçiş yine yorucu oldu.)
+- **Arka planda akanlar uygulama değil, yüzey.** Müzik alt çubukta, video PiP'te. Spotify'ı tam ekran açmak anlamsız.
+- Teams, Outlook, Claude, ChatGPT gibi uygulamalar native kalabilir; web servisleri Hub'ın içinde WebKit ile açılır.
+
+## Mimari
+
+```mermaid
+flowchart TD
+    App[HubApp] --> Model[HubModel]
+    Model --> Sessions[WebSession x N<br/>WKWebView]
+    Model --> Native[NativeAppHost<br/>Accessibility API]
+    Model --> Music[MusicController<br/>osascript]
+    Views[ContentView] --> Stage[WebStage]
+    Views --> TopBar
+    Views --> MusicBar
+    Views --> Anchor[ContentAnchor] --> Native
+    Settings[SettingsView] --> Model
+```
+
+| Dosya | Görev |
+|---|---|
+| `HubModel.swift` | Uygulama listesi (`HubItem`: web veya native), seçim, `apps.json` kalıcılığı, simge önbelleği |
+| `WebSession.swift` | Her web uygulaması için bir `WKWebView`; Safari UA, popup pencereleri, PiP |
+| `NativeAppHost.swift` | Native uygulamayı açar, penceresini içerik alanına AX API ile yerleştirir, gizler, odağı yönetir |
+| `Music.swift` | Spotify / Apple Music durumu ve kontrolü (osascript), alt çubuk |
+| `Catalog.swift` | Hazır web servisleri kataloğu ve seçme ekranı |
+| `Views.swift` | Ana pencere, kenar çubuğu, üst şerit, ekleme ekranı, Mac uygulama seçici |
+| `SettingsView.swift` | Ayarlar penceresi, `SettingsKey` (UserDefaults anahtarları) |
+| `WindowFill.swift` | Yeşil düğme: macOS tam ekranı yerine aynı masaüstünde ekranı doldurma |
+
+Veri: `~/Library/Application Support/Hub/apps.json` ve `icons/`. Ayarlar: `UserDefaults` (`studio.busune.hub`). Web oturumları: `WKWebsiteDataStore.default()` (tüm web uygulamaları tek profil paylaşır; bir Google girişi hepsinde geçerli).
+
+## Alınmış kararlar (nedenleriyle)
+- **Electron → Swift/WebKit.** Electron'da Google girişi engelleniyordu ve Netflix için Widevine gerekiyordu. WKWebView'da Safari UA ile Google girişi çalışıyor, Netflix FairPlay ile oynuyor.
+- **Safari User-Agent:** `applicationNameForUserAgent = "Version/<Safari sürümü> Safari/605.1.15"`; sürüm `/Applications/Safari.app`'ten okunur.
+- **Passkey çalışmıyor.** Gömülü WebKit'te passkey için Apple'ın tarayıcı yetkisi gerekiyor. Google girişinde "Try another way" → şifre ile girilir.
+- **PiP:** WebKit'in özel `_togglePictureInPicture`'ı sekme değişiminde işe yaramıyor; web standardı `requestPictureInPicture()` `callAsyncJavaScript` ile çağrılıyor (zorunlu kullanıcı hareketi sayılıyor). Netflix videoyu shadow DOM içinde tuttuğu için arama shadow root'ları da geziyor. Giden sayfa 1,5 sn görünür bırakılıyor; hemen gizlenirse PiP isteği düşüyor. Özel ayar `allowsPictureInPictureMediaPlayback` KVC ile açılıyor.
+- **Native uygulamalar gerçekten gömülemez.** macOS başka uygulamanın penceresini içine almaya izin vermiyor; pencere içerik alanının üstüne AX API ile konumlanıyor. Erişilebilirlik izni gerekir. Pencere masaüstleri (Spaces) arasında taşınamaz.
+- **macOS tam ekranı kapalı.** Tam ekran Hub'ı ayrı Space'e taşıyor, native pencereler gelemiyor. Yeşil düğme / ⌃⌘F aynı masaüstünde `visibleFrame`'i dolduruyor.
+- **Odak:** Hub'daki bir tıklamadan (müzik çubuğu, üst şerit) sonra seçili native uygulama 0,2 sn sonra tekrar öne getirilir; sheet açıksa veya ayarlar penceresi öndeyse getirilmez.
+- **Müzik:** MediaRemote özel çerçevesi yeni macOS'ta kısıtlı; bu yüzden Spotify ve Apple Music'e osascript ile soruluyor. Uygulama açık değilse dokunulmaz (açılmaz).
+
+## Derleme ve imzalama
+```bash
+./scripts/build-app.sh          # build/Hub.app üretir
+open build/Hub.app
+```
+- Script imza kimliğini şu sırayla seçer: `Apple Development: …` → `Hub Local Signing` (kendinden imzalı) → ad-hoc.
+- **Apple Development (Team ID'li) imza şart sayılır:** Team ID olmadan macOS her derlemeyi farklı uygulama sayar; Erişilebilirlik izni ve keychain ("Hub WebCrypto Master Key") her derlemeden sonra yeniden sorulur.
+- Sertifika zinciri için Apple WWDR G3 ara sertifikası keychain'de olmalı.
+- Çalışan Hub'ı yeniden başlatmak: `pkill -f "Hub.app/Contents/MacOS/Hub"; open build/Hub.app`.
+- `log` zsh'ta başka bir şeye bağlı olabilir; sistem logu için `/usr/bin/log show --predicate 'process == "Hub"'`.
+
+## Bilinen sınırlar ve sıradaki fikirler
+- Native pencere Hub taşınırken bir an geriden gelir; birden çok penceresi olan uygulamada yalnızca ana pencere hizalanır.
+- Hub dışına ⌘Tab ile geçince otomatik PiP yok (yalnızca Hub içi sekme geçişi).
+- Fikirler: komut paleti (⌘K), her yerden çalışan hızlı geçiş kısayolları, yan yana görünüm, takvimden sonraki toplantı şeridi, pano geçmişi (eski Electron Hub'da vardı).
