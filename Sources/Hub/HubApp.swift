@@ -11,6 +11,7 @@ struct HubApp: App {
         Window("Hub", id: "main") {
             ContentView()
                 .environmentObject(model)
+                .modifier(AccentTint())
                 .frame(minWidth: 760, minHeight: 480)
         }
         .windowStyle(.hiddenTitleBar)

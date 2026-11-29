@@ -3,6 +3,7 @@ import SwiftUI
 
 enum SettingsKey {
     static let appearance = "appearance"
+    static let accent = "accent"
     static let autoPiP = "autoPiP"
     static let musicBar = "musicBar"
     static let musicSource = "musicSource"
@@ -11,6 +12,7 @@ enum SettingsKey {
     static func registerDefaults() {
         UserDefaults.standard.register(defaults: [
             appearance: "system",
+            accent: AccentPalette.system.rawValue,
             autoPiP: true,
             musicBar: true,
             musicSource: "auto",
@@ -27,6 +29,74 @@ enum SettingsKey {
     }
 }
 
+enum AccentPalette: String, CaseIterable, Identifiable {
+    case system, blue, purple, pink, red, orange, yellow, green, graphite
+
+    var id: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .system: "Sistem"
+        case .blue: "Mavi"
+        case .purple: "Mor"
+        case .pink: "Pembe"
+        case .red: "Kırmızı"
+        case .orange: "Turuncu"
+        case .yellow: "Sarı"
+        case .green: "Yeşil"
+        case .graphite: "Grafit"
+        }
+    }
+
+    var color: Color {
+        switch self {
+        case .system: .accentColor
+        case .blue: .blue
+        case .purple: .purple
+        case .pink: .pink
+        case .red: .red
+        case .orange: .orange
+        case .yellow: .yellow
+        case .green: .green
+        case .graphite: .gray
+        }
+    }
+}
+
+struct AccentTint: ViewModifier {
+    @AppStorage(SettingsKey.accent) private var accent = AccentPalette.system.rawValue
+
+    func body(content: Content) -> some View {
+        content.tint((AccentPalette(rawValue: accent) ?? .system).color)
+    }
+}
+
+private struct AccentSwatches: View {
+    @Binding var selection: String
+
+    var body: some View {
+        HStack(spacing: 8) {
+            ForEach(AccentPalette.allCases) { option in
+                let isSelected = selection == option.rawValue
+                Button { selection = option.rawValue } label: {
+                    Circle()
+                        .fill(option == .system ? AnyShapeStyle(AngularGradient(colors: [.red, .orange, .yellow, .green, .blue, .purple, .red], center: .center)) : AnyShapeStyle(option.color))
+                        .frame(width: 18, height: 18)
+                        .overlay(Circle().strokeBorder(.black.opacity(0.15)))
+                        .overlay {
+                            if isSelected { Circle().fill(.white).frame(width: 6, height: 6) }
+                        }
+                        .padding(2)
+                        .overlay(Circle().strokeBorder(isSelected ? option.color : .clear, lineWidth: 2))
+                        .contentShape(.circle)
+                }
+                .buttonStyle(.plain)
+                .help(option.displayName)
+            }
+        }
+    }
+}
+
 struct SettingsView: View {
     var body: some View {
         TabView {
@@ -35,12 +105,14 @@ struct SettingsView: View {
             MusicSettings().tabItem { Label("Müzik", systemImage: "music.note") }
         }
         .frame(width: 560, height: 460)
+        .modifier(AccentTint())
     }
 }
 
 private struct GeneralSettings: View {
     @EnvironmentObject private var model: HubModel
     @AppStorage(SettingsKey.appearance) private var appearance = "system"
+    @AppStorage(SettingsKey.accent) private var accent = AccentPalette.system.rawValue
     @AppStorage(SettingsKey.autoPiP) private var autoPiP = true
     @AppStorage(SettingsKey.nativeInset) private var nativeInset = 10.0
     @ViewState private var launchAtLogin = SMAppService.mainApp.status == .enabled
@@ -54,6 +126,8 @@ private struct GeneralSettings: View {
                 Text("Koyu").tag("dark")
             }
             .onChange(of: appearance) { SettingsKey.applyAppearance() }
+
+            LabeledContent("Vurgu rengi") { AccentSwatches(selection: $accent) }
 
             Toggle("Girişte Hub'ı aç", isOn: $launchAtLogin)
                 .onChange(of: launchAtLogin) { _, enabled in

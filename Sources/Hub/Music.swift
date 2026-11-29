@@ -241,7 +241,7 @@ private struct ProgressScrubber: View {
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
                     Capsule().fill(.quaternary)
-                    Capsule().fill(Color.accentColor).frame(width: geo.size.width * fraction)
+                    Capsule().fill(.tint).frame(width: geo.size.width * fraction)
                 }
                 .frame(height: 4)
                 .frame(maxHeight: .infinity)

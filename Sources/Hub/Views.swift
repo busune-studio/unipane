@@ -106,7 +106,7 @@ struct AppButton: View {
                 .padding(5)
                 .background(
                     RoundedRectangle(cornerRadius: 9)
-                        .fill(isSelected ? Color.accentColor.opacity(0.22) : .clear)
+                        .fill(.tint.opacity(isSelected ? 0.22 : 0))
                 )
                 .contentShape(.rect)
         }
