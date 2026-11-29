@@ -5,6 +5,8 @@ struct HubApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @StateObject private var model = HubModel()
 
+    init() { SettingsKey.registerDefaults() }
+
     var body: some Scene {
         Window("Hub", id: "main") {
             ContentView()
@@ -14,10 +16,16 @@ struct HubApp: App {
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1400, height: 900)
         .commands { HubCommands(model: model) }
+
+        Settings {
+            SettingsView().environmentObject(model)
+        }
     }
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    func applicationDidFinishLaunching(_ notification: Notification) { SettingsKey.applyAppearance() }
+
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 }
 

@@ -4,29 +4,56 @@ import WebKit
 
 struct ContentView: View {
     @EnvironmentObject private var model: HubModel
+    @AppStorage(SettingsKey.musicBar) private var musicBar = true
 
     var body: some View {
         HStack(spacing: 0) {
             Sidebar()
-            ZStack {
-                VStack(spacing: 0) {
-                    if let session = model.currentSession { NavBar(session: session) }
+            VStack(spacing: 0) {
+                TopBar()
+                ZStack {
                     WebStage(selected: model.currentSession)
+                    if let item = model.selectedItem, item.isNative {
+                        NativePlaceholder(item: item, host: model.native)
+                    } else if model.apps.isEmpty {
+                        EmptyState()
+                    }
                 }
-                if let item = model.selectedItem, item.isNative {
-                    NativePlaceholder(item: item, host: model.native)
-                } else if model.apps.isEmpty {
-                    EmptyState()
-                }
+                .background(ContentAnchor { model.native.updateContentFrame($0, in: $1) })
+                .background(Color(nsColor: .windowBackgroundColor))
+                .clipShape(.rect(cornerRadius: 10))
+                if musicBar { MusicBar(music: model.music) }
             }
-            .background(ContentAnchor { model.native.updateContentFrame($0) })
-            .background(Color(nsColor: .windowBackgroundColor))
-            .clipShape(.rect(cornerRadius: 10))
-            .padding([.top, .bottom, .trailing], 8)
+            .padding([.bottom, .trailing], 8)
         }
         .background(VisualEffect().ignoresSafeArea())
         .ignoresSafeArea()
         .sheet(isPresented: $model.showingAddSheet) { AddAppSheet() }
+        .onAppear { if musicBar { model.music.start() } }
+        .onChange(of: musicBar) { _, on in if on { model.music.start() } else { model.music.stop() } }
+    }
+}
+
+// Always-present strip above the content: a drag handle for the window even when a native app covers the content area.
+struct TopBar: View {
+    @EnvironmentObject private var model: HubModel
+
+    var body: some View {
+        HStack(spacing: 4) {
+            if let session = model.currentSession {
+                NavBar(session: session)
+            } else if let item = model.selectedItem {
+                AppIcon(app: item, image: model.icons[item.id]).frame(width: 16, height: 16)
+                Text(item.name).font(.system(size: 12, weight: .medium))
+                Spacer()
+            } else {
+                Spacer()
+            }
+        }
+        .padding(.horizontal, 4)
+        .frame(height: 38)
+        .contentShape(.rect)
+        .gesture(WindowDragGesture())
     }
 }
 
@@ -39,6 +66,15 @@ struct Sidebar: View {
                 AppButton(app: app, index: index)
             }
             Spacer()
+            SettingsLink {
+                Image(systemName: "gearshape")
+                    .font(.system(size: 14, weight: .medium))
+                    .frame(width: 36, height: 36)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.secondary)
+            .help("Ayarlar (⌘,)")
             Button { model.showingAddSheet = true } label: {
                 Image(systemName: "plus")
                     .font(.system(size: 14, weight: .medium))
@@ -123,11 +159,6 @@ struct NavBar: View {
             navButton("pip.enter", "Resim içinde resim (⌃⌘P)", enabled: true) { session.togglePictureInPicture() }
             navButton("arrow.up.right.square", "Tarayıcıda aç (⇧⌘O)", enabled: session.url != nil) { session.openExternally() }
         }
-        .padding(.horizontal, 8)
-        .frame(height: 34)
-        .contentShape(.rect)
-        .gesture(WindowDragGesture())
-        .overlay(alignment: .bottom) { Divider() }
     }
 
     private func navButton(_ symbol: String, _ help: String, enabled: Bool, action: @escaping () -> Void) -> some View {
@@ -184,7 +215,7 @@ struct WebStage: NSViewRepresentable {
 }
 
 struct ContentAnchor: NSViewRepresentable {
-    let onChange: (CGRect) -> Void
+    let onChange: (CGRect, NSWindow) -> Void
 
     func makeNSView(context: Context) -> AnchorView {
         let view = AnchorView()
@@ -198,7 +229,7 @@ struct ContentAnchor: NSViewRepresentable {
     }
 
     final class AnchorView: NSView {
-        var onChange: ((CGRect) -> Void)?
+        var onChange: ((CGRect, NSWindow) -> Void)?
         private var tokens: [NSObjectProtocol] = []
 
         override func viewDidMoveToWindow() {
@@ -222,7 +253,7 @@ struct ContentAnchor: NSViewRepresentable {
 
         func report() {
             guard let window else { return }
-            onChange?(window.convertToScreen(convert(bounds, to: nil)))
+            onChange?(window.convertToScreen(convert(bounds, to: nil)), window)
         }
     }
 }
@@ -266,11 +297,11 @@ struct EmptyState: View {
 }
 
 struct AddAppSheet: View {
-    enum Mode: String, CaseIterable { case mac = "Mac uygulaması", web = "Web uygulaması" }
+    enum Mode: String, CaseIterable { case services = "Web servisleri", mac = "Mac uygulamaları", custom = "Özel adres" }
 
     @EnvironmentObject private var model: HubModel
     @Environment(\.dismiss) private var dismiss
-    @State private var mode: Mode = .mac
+    @State private var mode: Mode = .services
 
     var body: some View {
         VStack(spacing: 0) {
@@ -282,8 +313,9 @@ struct AddAppSheet: View {
             .padding(16)
 
             switch mode {
-            case .mac: MacAppPicker { add($0) }
-            case .web: WebAppForm { add($0) }
+            case .services: WebServicePicker { add($0, iconURL: $1) }
+            case .mac: MacAppPicker { add($0, iconURL: nil) }
+            case .custom: WebAppForm { add($0, iconURL: nil) }
             }
 
             Divider()
@@ -293,11 +325,11 @@ struct AddAppSheet: View {
             }
             .padding(12)
         }
-        .frame(width: 460, height: 540)
+        .frame(width: 520, height: 600)
     }
 
-    private func add(_ item: HubItem) {
-        model.add(item)
+    private func add(_ item: HubItem, iconURL: URL?) {
+        model.add(item, iconURL: iconURL)
         dismiss()
     }
 }

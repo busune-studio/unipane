@@ -42,6 +42,7 @@ final class HubModel: ObservableObject {
     @Published var showingAddSheet = false
 
     let native = NativeAppHost()
+    let music = MusicController()
     private var sessions: [UUID: WebSession] = [:]
 
     private static let supportDir: URL = {
@@ -99,7 +100,9 @@ final class HubModel: ObservableObject {
     func select(_ id: UUID) {
         guard let item = apps.first(where: { $0.id == id }) else { return }
         let previous = selectedItem
-        if let previous, previous.id != id { sessions[previous.id]?.enterPictureInPictureIfPlaying() }
+        if let previous, previous.id != id, UserDefaults.standard.bool(forKey: SettingsKey.autoPiP) {
+            sessions[previous.id]?.enterPictureInPictureIfPlaying()
+        }
         sessions[id]?.exitPictureInPictureIfActive()
         selectedID = id
         if let previous, previous.isNative, previous.id != id { native.hide(previous) }
@@ -111,11 +114,36 @@ final class HubModel: ObservableObject {
         }
     }
 
-    func add(_ item: HubItem) {
+    func add(_ item: HubItem, iconURL: URL? = nil) {
         apps.append(item)
         if case .native(_, let path) = item.kind { icons[item.id] = NSWorkspace.shared.icon(forFile: path) }
+        if let iconURL {
+            Task {
+                guard let (data, _) = try? await URLSession.shared.data(from: iconURL),
+                      let image = NSImage(data: data), image.isValid else { return }
+                setIcon(image, for: item.id)
+            }
+        }
         save()
         select(item.id)
+    }
+
+    func rename(_ id: UUID, to name: String) {
+        let trimmed = name.trimmingCharacters(in: .whitespaces)
+        guard !trimmed.isEmpty, let index = apps.firstIndex(where: { $0.id == id }) else { return }
+        apps[index].name = trimmed
+        save()
+    }
+
+    func updateURL(_ id: UUID, to address: String) {
+        let trimmed = address.trimmingCharacters(in: .whitespaces)
+        let withScheme = trimmed.contains("://") ? trimmed : "https://\(trimmed)"
+        guard let url = URL(string: withScheme), url.host != nil,
+              let index = apps.firstIndex(where: { $0.id == id }), apps[index].webURL != nil else { return }
+        apps[index].kind = .web(url: url)
+        sessions[id]?.tearDown()
+        sessions[id] = nil
+        save()
     }
 
     func remove(_ id: UUID) {

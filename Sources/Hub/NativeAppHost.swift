@@ -8,6 +8,7 @@ final class NativeAppHost: ObservableObject {
 
     private(set) var active: HubItem?
     private var contentFrame: CGRect = .zero
+    private weak var hubWindow: NSWindow?
     private var pendingActivation: DispatchWorkItem?
     private var trustTimer: Timer?
     private var observers: [NSObjectProtocol] = []
@@ -22,6 +23,10 @@ final class NativeAppHost: ObservableObject {
         })
         NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .keyDown]) { [weak self] event in
             self?.pendingActivation?.cancel()
+            return event
+        }
+        NSEvent.addLocalMonitorForEvents(matching: .leftMouseUp) { [weak self] event in
+            if event.window === self?.hubWindow { self?.scheduleReturnAfterClick() }
             return event
         }
         if !isTrusted { watchTrust() }
@@ -48,7 +53,8 @@ final class NativeAppHost: ObservableObject {
         }
     }
 
-    func updateContentFrame(_ frame: CGRect) {
+    func updateContentFrame(_ frame: CGRect, in window: NSWindow) {
+        hubWindow = window
         guard frame != contentFrame, frame.width > 0, frame.height > 0 else { return }
         contentFrame = frame
         realign()
@@ -81,6 +87,8 @@ final class NativeAppHost: ObservableObject {
         active = nil
     }
 
+    func refreshLayout() { realign() }
+
     private func realign() {
         guard let item = active, case .native(let bundleID, _) = item.kind,
               let app = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first else { return }
@@ -98,6 +106,19 @@ final class NativeAppHost: ObservableObject {
         }
         pendingActivation = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.25, execute: work)
+    }
+
+    // A click in Hub's own chrome (music bar, top bar) brings Hub forward over the native window; hand focus back once the click is handled.
+    private func scheduleReturnAfterClick() {
+        guard let item = active, case .native(let bundleID, _) = item.kind else { return }
+        pendingActivation?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, self.active?.id == item.id, NSEvent.pressedMouseButtons == 0, !Self.hubIsBusy,
+                  NSApp.isActive, NSApp.keyWindow === self.hubWindow else { return }
+            NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first?.activate()
+        }
+        pendingActivation = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2, execute: work)
     }
 
     private static var hubIsBusy: Bool {
@@ -144,9 +165,11 @@ final class NativeAppHost: ObservableObject {
 
     private func place(_ window: AXUIElement) {
         guard contentFrame.width > 0, let primary = NSScreen.screens.first else { return }
+        let inset = max(0, UserDefaults.standard.double(forKey: SettingsKey.nativeInset))
+        let frame = contentFrame.insetBy(dx: inset, dy: inset)
         // AX uses a top-left origin on the primary screen; AppKit uses bottom-left.
-        var origin = CGPoint(x: contentFrame.minX, y: primary.frame.height - contentFrame.maxY)
-        var size = contentFrame.size
+        var origin = CGPoint(x: frame.minX, y: primary.frame.height - frame.maxY)
+        var size = frame.size
         if let position = AXValueCreate(.cgPoint, &origin) {
             AXUIElementSetAttributeValue(window, kAXPositionAttribute as CFString, position)
         }
