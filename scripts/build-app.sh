@@ -13,6 +13,8 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/Hub"
 cp "$ROOT/Resources/Info.plist" "$APP/Contents/Info.plist"
+# Regenerate with: swift scripts/make-icon.swift icon.png, then sips + iconutil into Resources/AppIcon.icns.
+cp "$ROOT/Resources/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
 # An Apple Development identity carries a Team ID, which keeps both privacy permissions and keychain access stable across rebuilds.
 # The self-signed fallback keeps permissions but the keychain still re-prompts after each build.
 # Signing by SHA-1 avoids "ambiguous identity" errors when the same certificate was imported more than once.
