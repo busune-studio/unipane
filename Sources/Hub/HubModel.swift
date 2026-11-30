@@ -58,6 +58,12 @@ final class HubModel: ObservableObject {
     let focus = FocusTimer()
     let keepAwake = KeepAwake()
     let phone = PhoneHost()
+    let tv = TVController()
+    // TV is a surface of its own, not an app in the list: it takes the middle while showing.
+    @Published private(set) var tvShowing = false
+    // The TV view stays mounted once opened, so its player layer exists for Picture in Picture after switching away.
+    @Published private(set) var tvOpened = false
+    private var tvPlaying: AnyCancellable?
     @Published var showingPhone = false
     @Published private(set) var phoneSize = CGSize(width: 330, height: 700)
     // Where the phone's window sits, in the main window's top-left coordinates; cut out of Hub's background.
@@ -105,6 +111,7 @@ final class HubModel: ObservableObject {
             guard let self else { return }
             self.notifier.focusPhaseChanged(from: from, to: to, timer: self.focus)
         }
+        tvPlaying = tv.$isPlaying.removeDuplicates().dropFirst().sink { [weak self] _ in self?.objectWillChange.send() }
         phone.onSize = { [weak self] size in if self?.phoneSize != size { self?.phoneSize = size } }
         phone.onPlaced = { [weak self] frame in self?.setPhoneHole(frame) }
         // Opening the phone activates it, which can leave Hub's window above the native app in the middle.
@@ -241,6 +248,10 @@ final class HubModel: ObservableObject {
             sessions[previous.id]?.enterPictureInPictureIfPlaying()
         }
         sessions[id]?.exitPictureInPictureIfActive()
+        if tvShowing {
+            tvShowing = false
+            if UserDefaults.standard.bool(forKey: SettingsKey.autoPiP) { tv.enterPictureInPictureIfPlaying() }
+        }
         if let previous { lastUsed[previous.id] = Date() }
         lastUsed[id] = Date()
         recent.removeAll { $0 == id }
@@ -280,6 +291,29 @@ final class HubModel: ObservableObject {
         let inFront = NSApp.isActive || plannerHost.isKey
             || (nativeID != nil && NSWorkspace.shared.frontmostApplication?.bundleIdentifier == nativeID)
         if showingPlanner && inFront { closePlanner() } else { openPlanner() }
+    }
+
+    func toggleTV() {
+        if tvShowing { closeTV() } else { openTV() }
+    }
+
+    func openTV(reload: Bool = false) {
+        if let item = selectedItem, item.isNative {
+            native.hide(item)
+            native.release()
+        }
+        NSApp.activate()
+        tvOpened = true
+        tvShowing = true
+        tv.exitPictureInPicture()
+        if reload || tv.channels.isEmpty { Task { await tv.load() } }
+    }
+
+    func closeTV() {
+        guard tvShowing else { return }
+        tvShowing = false
+        if UserDefaults.standard.bool(forKey: SettingsKey.autoPiP) { tv.enterPictureInPictureIfPlaying() }
+        if let item = selectedItem, item.isNative { native.show(item) }
     }
 
     func togglePhone() {

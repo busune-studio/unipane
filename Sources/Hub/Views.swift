@@ -14,7 +14,13 @@ struct ContentView: View {
                 HStack(spacing: 8) {
                     ZStack {
                         WebStage(sessions: model.liveSessions, selected: model.currentSession)
-                        if let item = model.selectedItem, item.isNative {
+                        if model.tvOpened {
+                            TVView(tv: model.tv)
+                                .background(Color(nsColor: .windowBackgroundColor))
+                                .opacity(model.tvShowing ? 1 : 0)
+                                .allowsHitTesting(model.tvShowing)
+                        }
+                        if let item = model.selectedItem, item.isNative, !model.tvShowing {
                             NativePlaceholder(item: item, host: model.native)
                         } else if model.apps.isEmpty {
                             EmptyState()
@@ -86,7 +92,11 @@ struct TopBar: View {
 
     var body: some View {
         HStack(spacing: 4) {
-            if let session = model.currentSession {
+            if model.tvShowing {
+                Image(systemName: "tv").font(.system(size: 12, weight: .semibold)).foregroundStyle(.tint)
+                Text("TV").font(.system(size: 12, weight: .medium))
+                Spacer()
+            } else if let session = model.currentSession {
                 NavBar(session: session)
             } else if let item = model.selectedItem {
                 AppIcon(app: item, image: model.icons[item.id]).frame(width: 16, height: 16)
@@ -160,6 +170,22 @@ struct Sidebar: View {
             }
             Spacer()
             SidebarClock()
+            Button { model.toggleTV() } label: {
+                Image(systemName: model.tvShowing ? "tv.fill" : "tv")
+                    .font(.system(size: 14, weight: .medium))
+                    .frame(width: 36, height: 36)
+                    .background(RoundedRectangle(cornerRadius: 9).fill(.tint.opacity(model.tvShowing ? 0.22 : 0)))
+                    .contentShape(.rect)
+                    .overlay(alignment: .topTrailing) {
+                        // A small dot while a channel keeps playing (in Picture in Picture or behind another app).
+                        if model.tv.isPlaying && !model.tvShowing {
+                            Circle().fill(.red).frame(width: 6, height: 6).offset(x: -4, y: 4)
+                        }
+                    }
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(model.tvShowing ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+            .help("TV (⌥T)")
             Button { model.togglePhone() } label: {
                 Image(systemName: "iphone")
                     .font(.system(size: 15, weight: .medium))
@@ -297,7 +323,7 @@ struct AppButton: View {
     let app: HubItem
     let index: Int
 
-    private var isSelected: Bool { model.selectedID == app.id }
+    private var isSelected: Bool { model.selectedID == app.id && !model.tvShowing }
 
     var body: some View {
         Button { model.select(app.id) } label: {

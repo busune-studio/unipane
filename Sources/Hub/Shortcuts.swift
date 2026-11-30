@@ -68,6 +68,7 @@ final class AppSwitcher: ObservableObject {
         let center = HotKeyCenter.shared
         if let id = center.register(kVK_Tab, optionKey, action: { [weak self] in self?.step(1) }) { hotKeys.append(id) }
         if let id = center.register(kVK_Tab, optionKey | shiftKey, action: { [weak self] in self?.step(-1) }) { hotKeys.append(id) }
+        if let id = center.register(kVK_ANSI_T, optionKey, action: { [weak self] in self?.model?.toggleTV() }) { hotKeys.append(id) }
         if let id = center.register(kVK_ANSI_I, optionKey, action: { [weak self] in self?.model?.togglePhone() }) { hotKeys.append(id) }
         if let id = center.register(kVK_ANSI_N, optionKey, action: { [weak self] in self?.model?.togglePlanner() }) { hotKeys.append(id) }
         for (index, key) in Self.digitKeys.enumerated() {

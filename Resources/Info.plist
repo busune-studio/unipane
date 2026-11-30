@@ -16,6 +16,7 @@
     <key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>
     <key>NSHighResolutionCapable</key><true/>
     <key>NSPrincipalClass</key><string>NSApplication</string>
+    <key>NSAppTransportSecurity</key><dict><key>NSAllowsArbitraryLoads</key><true/></dict>
     <key>NSAppleEventsUsageDescription</key><string>Lets you control Spotify and Apple Music from the music bar at the bottom.</string>
     <key>NSCameraUsageDescription</key><string>For video calls in web apps.</string>
     <key>NSMicrophoneUsageDescription</key><string>For voice calls in web apps.</string>

@@ -42,6 +42,8 @@ struct HubCommands: Commands {
             Divider()
             Button("Today Panel") { model.togglePlanner() }
                 .keyboardShortcut("n", modifiers: .option)
+            Button("TV") { model.toggleTV() }
+                .keyboardShortcut("t", modifiers: .option)
             Button("iPhone Mirroring") { model.togglePhone() }
                 .keyboardShortcut("i", modifiers: .option)
             Button("Add app…") { model.showingAddSheet = true }

@@ -119,6 +119,7 @@ struct SettingsView: View {
             GeneralSettings().tabItem { Label("General", systemImage: "gearshape") }
             AppsSettings().tabItem { Label("Apps", systemImage: "square.grid.2x2") }
             MusicSettings().tabItem { Label("Music", systemImage: "music.note") }
+            TVSettings().tabItem { Label("TV", systemImage: "tv") }
         }
         .frame(width: 560, height: 460)
         .modifier(AccentTint())
