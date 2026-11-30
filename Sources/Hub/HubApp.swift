@@ -4,6 +4,7 @@ import SwiftUI
 struct HubApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @StateObject private var model = HubModel()
+    @AppStorage(SettingsKey.menuBarIcon) private var menuBarIcon = true
 
     init() { SettingsKey.registerDefaults() }
 
@@ -21,6 +22,14 @@ struct HubApp: App {
         Settings {
             SettingsView().environmentObject(model)
         }
+
+        MenuBarExtra(isInserted: $menuBarIcon) {
+            MenuBarPanel(focus: model.focus, music: model.music, planner: model.planner, awake: model.keepAwake)
+                .environmentObject(model)
+        } label: {
+            MenuBarLabel(focus: model.focus)
+        }
+        .menuBarExtraStyle(.window)
     }
 }
 

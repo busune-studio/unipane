@@ -481,7 +481,7 @@ final class PlannerHost {
         panel.becomesKeyOnlyIfNeeded = false
         panel.collectionBehavior = [.fullScreenAuxiliary]
         let root = PlannerPanel(planner: model.planner)
-            .background(Color(nsColor: .windowBackgroundColor))
+            .background(ThemedCard())
             .clipShape(.rect(cornerRadius: 10))
             .environmentObject(model)
             .modifier(AccentTint())

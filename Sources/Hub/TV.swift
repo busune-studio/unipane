@@ -782,6 +782,7 @@ struct TVSettings: View {
 
     var body: some View {
         Form {
+            Section { PaneHeader(pane: .tv, subtitle: "Live TV, movies and series from your IPTV provider.") }
             Section {
                 TextField("Server", text: $server, prompt: Text("http://example.com:8080"))
                 TextField("Username", text: $username)

@@ -16,7 +16,7 @@ struct ContentView: View {
                         WebStage(sessions: model.liveSessions, selected: model.currentSession)
                         if model.tvOpened {
                             TVView(tv: model.tv)
-                                .background(Color(nsColor: .windowBackgroundColor))
+                                .background(ThemedCard())
                                 .opacity(model.tvShowing ? 1 : 0)
                                 .allowsHitTesting(model.tvShowing)
                         }
@@ -27,7 +27,7 @@ struct ContentView: View {
                         }
                     }
                     .background(ContentAnchor { model.native.updateContentFrame($0, in: $1) })
-                    .background(Color(nsColor: .windowBackgroundColor))
+                    .background(ThemedCard())
                     .clipShape(.rect(cornerRadius: 10))
                     if model.showingPlanner {
                         // The panel itself is a separate window placed over this slot (see PlannerHost).
@@ -49,7 +49,7 @@ struct ContentView: View {
             .padding([.bottom, .trailing], 8)
         }
         .background(
-            VisualEffect()
+            ThemedChrome()
                 .mask(HoleMask(hole: model.phoneHole).fill(style: FillStyle(eoFill: true)))
                 .ignoresSafeArea()
         )
@@ -74,7 +74,7 @@ struct PhoneSlot: View {
                     Text("Keep the iPhone locked and nearby.").font(.system(size: 10)).foregroundStyle(.tertiary)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(RoundedRectangle(cornerRadius: 10).fill(Color(nsColor: .windowBackgroundColor)))
+                .background(ThemedCard().clipShape(.rect(cornerRadius: 10)))
             } else {
                 Color.clear
                     .contentShape(.rect)
@@ -324,11 +324,13 @@ struct AppButton: View {
     let index: Int
 
     private var isSelected: Bool { model.selectedID == app.id && !model.tvShowing }
+    @ViewState private var hovering = false
 
     var body: some View {
         Button { model.select(app.id) } label: {
             AppIcon(app: app, image: model.icons[app.id])
                 .frame(width: 30, height: 30)
+                .modifier(IconStyling(active: isSelected || hovering))
                 .opacity(model.sleeping.contains(app.id) ? 0.45 : 1)
                 .overlay(alignment: .topTrailing) {
                     if let badge = model.badges[app.id], !model.badgesHidden { BadgeView(text: badge).offset(x: 7, y: -6) }
@@ -341,6 +343,7 @@ struct AppButton: View {
                 .contentShape(.rect)
         }
         .buttonStyle(.plain)
+        .onHover { hovering = $0 }
         .help(helpText)
         .contextMenu {
             if app.webURL != nil { Button("Reload icon") { model.reloadIcon(app.id) } }
@@ -544,7 +547,7 @@ struct NativePlaceholder: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color(nsColor: .windowBackgroundColor))
+        .background(ThemedCard())
     }
 }
 
@@ -557,7 +560,7 @@ struct EmptyState: View {
             Button("Add app") { model.showingAddSheet = true }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color(nsColor: .windowBackgroundColor))
+        .background(ThemedCard())
     }
 }
 
