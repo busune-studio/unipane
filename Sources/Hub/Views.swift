@@ -441,9 +441,24 @@ struct WebStage: NSViewRepresentable {
     let selected: WebSession?
 
     func makeNSView(context: Context) -> NSView {
-        let container = NSView()
+        let container = StageView()
         container.wantsLayer = true
         return container
+    }
+
+    // Web Inspector docks itself into this view next to the page and shrinks the page. Once it is gone, the pages
+    // are put back to full size; while it is there, WebKit owns the layout.
+    final class StageView: NSView {
+        override func layout() {
+            super.layout()
+            guard !subviews.contains(where: { !($0 is WKWebView) && !$0.isHidden }) else { return }
+            for page in subviews where page is WKWebView && page.frame != bounds { page.frame = bounds }
+        }
+
+        override func willRemoveSubview(_ subview: NSView) {
+            super.willRemoveSubview(subview)
+            if !(subview is WKWebView) { needsLayout = true }
+        }
     }
 
     final class Coordinator {
@@ -472,8 +487,9 @@ struct WebStage: NSViewRepresentable {
             DispatchQueue.main.async { view.window?.makeFirstResponder(view) }
         }
         // Hiding a page right away cancels a picture in picture request it just received, so outgoing pages stay visible behind the new one for a moment.
+        // Only Hub's own pages: anything else in here (Web Inspector) is WebKit's to show and hide.
         let coordinator = context.coordinator
-        for sub in container.subviews where sub !== view && !sub.isHidden {
+        for sub in sessions.map(\.webView) where sub.superview === container && sub !== view && !sub.isHidden {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak sub] in
                 guard let sub, sub !== coordinator.current else { return }
                 sub.isHidden = true
