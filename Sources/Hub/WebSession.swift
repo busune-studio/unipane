@@ -17,6 +17,10 @@ enum WebEngine {
         config.mediaTypesRequiringUserActionForPlayback = []
         config.preferences.isElementFullscreenEnabled = true
         config.preferences.javaScriptCanOpenWindowsAutomatically = true
+        // Private WebKit preference behind Safari's "Inspect Element": right-click opens Web Inspector (Network tab etc.).
+        if config.preferences.responds(to: NSSelectorFromString("_setDeveloperExtrasEnabled:")) {
+            config.preferences.setValue(true, forKey: "developerExtrasEnabled")
+        }
         // Private WebKit preference Safari uses; picture in picture is off for embedded web views otherwise.
         if config.preferences.responds(to: NSSelectorFromString("_setAllowsPictureInPictureMediaPlayback:")) {
             config.preferences.setValue(true, forKey: "allowsPictureInPictureMediaPlayback")
