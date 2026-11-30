@@ -11,6 +11,10 @@ enum SettingsKey {
     static let sleepAfter = "sleepAfterMinutes"
     static let globalShortcuts = "globalShortcuts"
     static let webNotifications = "webNotifications"
+    static let dailyPlan = "dailyPlan"
+    static let focusMinutes = "focusMinutes"
+    static let breakMinutes = "breakMinutes"
+    static let focusSilence = "focusSilence"
 
     static func registerDefaults() {
         UserDefaults.standard.register(defaults: [
@@ -23,6 +27,10 @@ enum SettingsKey {
             sleepAfter: 30,
             globalShortcuts: true,
             webNotifications: true,
+            dailyPlan: true,
+            focusMinutes: 25,
+            breakMinutes: 5,
+            focusSilence: true,
         ])
     }
 
@@ -124,6 +132,10 @@ private struct GeneralSettings: View {
     @AppStorage(SettingsKey.sleepAfter) private var sleepAfter = 30
     @AppStorage(SettingsKey.globalShortcuts) private var globalShortcuts = true
     @AppStorage(SettingsKey.webNotifications) private var webNotifications = true
+    @AppStorage(SettingsKey.dailyPlan) private var dailyPlan = true
+    @AppStorage(SettingsKey.focusMinutes) private var focusMinutes = 25
+    @AppStorage(SettingsKey.breakMinutes) private var breakMinutes = 5
+    @AppStorage(SettingsKey.focusSilence) private var focusSilence = true
     @ViewState private var launchAtLogin = SMAppService.mainApp.status == .enabled
     @ViewState private var loginError: String?
 
@@ -166,6 +178,26 @@ private struct GeneralSettings: View {
                 Button("Open macOS notification settings") {
                     NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension")!)
                 }
+            }
+
+            Section("Today") {
+                Toggle("Open the Today panel at the start of each day", isOn: $dailyPlan)
+                Text("Write a time at the start or end of a task (14:00 Report) to get a reminder at that time. ⌥N opens the panel from anywhere.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            Section("Focus") {
+                Picker("Focus length", selection: $focusMinutes) {
+                    ForEach([15, 25, 30, 45, 50, 60], id: \.self) { Text("\($0) minutes").tag($0) }
+                }
+                Picker("Break length", selection: $breakMinutes) {
+                    ForEach([5, 10, 15], id: \.self) { Text("\($0) minutes").tag($0) }
+                }
+                Toggle("Hold web notifications and hide badges while focusing", isOn: $focusSilence)
+                Text("Every fourth break is three times longer. Held notifications arrive as one summary when the break starts. Mac apps like Teams keep their own notifications; use macOS Focus for those.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
 
             Section("Web services") {

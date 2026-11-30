@@ -47,10 +47,17 @@ final class HubModel: ObservableObject {
     @Published var showingAddSheet = false
     @Published private(set) var badges: [UUID: String] = [:]
     @Published private(set) var sleeping: Set<UUID> = []
+    @Published var showingPlanner = false
 
     let native = NativeAppHost()
     let music = MusicController()
     let notifier = Notifier()
+    let planner = Planner(directory: HubModel.supportDir)
+    private var plannerCount: AnyCancellable?
+    let plannerHost = PlannerHost()
+    let focus = FocusTimer()
+    private var focusPhase: AnyCancellable?
+    private var dayObserver: NSObjectProtocol?
     lazy var switcher = AppSwitcher(model: self)
     private var recent: [UUID] = []
     @Published private(set) var sessions: [UUID: WebSession] = [:]
@@ -58,7 +65,7 @@ final class HubModel: ObservableObject {
     private var maintenanceTimer: Timer?
     private var maintenanceTicks = 0
 
-    private static let supportDir: URL = {
+    static let supportDir: URL = {
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("Hub", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir.appendingPathComponent("icons"), withIntermediateDirectories: true)
@@ -85,6 +92,21 @@ final class HubModel: ObservableObject {
         selectedID = apps.first?.id
         recent = apps.first.map { [$0.id] } ?? []
         notifier.model = self
+        plannerHost.onFocus = { [weak self] in self?.planner.focusRequest += 1 }
+        focusPhase = focus.$phase.removeDuplicates().dropFirst().sink { [weak self] _ in self?.objectWillChange.send() }
+        focus.onPhaseChange = { [weak self] from, to in
+            guard let self else { return }
+            self.notifier.focusPhaseChanged(from: from, to: to, timer: self.focus)
+        }
+        planner.onTasksChanged = { [weak self] in self?.notifier.syncTaskReminders($0) }
+        notifier.syncTaskReminders(planner.tasks)
+        dayObserver = NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.checkDailyPlan() }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in self?.checkDailyPlan() }
+        // Only the open-task count shows outside the panel; forwarding every keystroke of the note would redraw the whole window.
+        plannerCount = planner.$tasks.map { $0.filter { !$0.isDone }.count }.removeDuplicates().dropFirst()
+            .sink { [weak self] _ in self?.objectWillChange.send() }
         switcher.applySettings()
         if let first = apps.first, first.webURL != nil { _ = session(for: first) }
         music.webPlayers = { [weak self] in
@@ -225,6 +247,77 @@ final class HubModel: ObservableObject {
         NSApp.activate()
         NSApp.windows.first { $0.isVisible && $0.canBecomeMain }?.makeKeyAndOrderFront(nil)
         select(id)
+    }
+
+    // From outside Hub the shortcut always opens the panel; only a second press while Hub is in front closes it.
+    // Closes when Hub (or the native app in its middle) is what the user is looking at; from anywhere else it brings the panel up.
+    func togglePlanner() {
+        let nativeID = selectedItem.flatMap { item -> String? in
+            if case .native(let bundleID, _) = item.kind { bundleID } else { nil }
+        }
+        let inFront = NSApp.isActive || plannerHost.isKey
+            || (nativeID != nil && NSWorkspace.shared.frontmostApplication?.bundleIdentifier == nativeID)
+        if showingPlanner && inFront { closePlanner() } else { openPlanner() }
+    }
+
+    func closePlanner() {
+        showingPlanner = false
+        planner.morning = false
+        plannerHost.hide()
+        if let item = selectedItem, item.isNative { native.show(item) }
+    }
+
+    var focusSilencing: Bool { focus.phase == .focus && UserDefaults.standard.bool(forKey: SettingsKey.focusSilence) }
+    var badgesHidden: Bool { focusSilencing }
+
+    func handleFocusAction(_ action: String) {
+        switch action {
+        case "startFocus": focus.start()
+        case "skipBreak": focus.start(task: focus.task)
+        default: break
+        }
+    }
+
+    func handleTaskReminder(_ id: UUID, action: String) {
+        switch action {
+        case "done": planner.complete(id)
+        case "snooze": planner.snooze(id, minutes: 10)
+        default: openPlanner()
+        }
+    }
+
+    // The first time Hub is used on a new day, the Today panel opens by itself with a greeting.
+    private func checkDailyPlan() {
+        guard UserDefaults.standard.bool(forKey: SettingsKey.dailyPlan) else { return }
+        let today = Date().formatted(.iso8601.year().month().day())
+        guard UserDefaults.standard.string(forKey: "lastDailyPlan") != today else { return }
+        UserDefaults.standard.set(today, forKey: "lastDailyPlan")
+        planner.morning = true
+        openPlanner()
+    }
+
+    func openPlanner() {
+        // The panel takes the keyboard without activating Hub, so the app in the middle has to be in front first:
+        // the selected native app if there is one, otherwise Hub. A native app activated after the panel would take the key back.
+        let nativeID = selectedItem.flatMap { item -> String? in
+            if case .native(let bundleID, _) = item.kind { bundleID } else { nil }
+        }
+        let frontmost = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+        var wait = 0.0
+        if !NSApp.isActive && (nativeID == nil || frontmost != nativeID) {
+            for window in NSApp.windows where window.isMiniaturized && window.canBecomeMain { window.deminiaturize(nil) }
+            NSApp.activate()
+            wait = 0.2
+        }
+        if let item = selectedItem, item.isNative, frontmost != nativeID || NSApp.isActive {
+            native.show(item)
+            wait = 0.35
+        }
+        showingPlanner = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in
+            guard let self, self.showingPlanner else { return }
+            self.plannerHost.show(model: self, focus: true)
+        }
     }
 
     func openFromNotification(_ id: UUID, jsID: Int?) {

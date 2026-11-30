@@ -11,18 +11,30 @@ struct ContentView: View {
             Sidebar()
             VStack(spacing: 0) {
                 TopBar()
-                ZStack {
-                    WebStage(sessions: model.liveSessions, selected: model.currentSession)
-                    if let item = model.selectedItem, item.isNative {
-                        NativePlaceholder(item: item, host: model.native)
-                    } else if model.apps.isEmpty {
-                        EmptyState()
+                HStack(spacing: 8) {
+                    ZStack {
+                        WebStage(sessions: model.liveSessions, selected: model.currentSession)
+                        if let item = model.selectedItem, item.isNative {
+                            NativePlaceholder(item: item, host: model.native)
+                        } else if model.apps.isEmpty {
+                            EmptyState()
+                        }
+                    }
+                    .background(ContentAnchor { model.native.updateContentFrame($0, in: $1) })
+                    .background(Color(nsColor: .windowBackgroundColor))
+                    .clipShape(.rect(cornerRadius: 10))
+                    if model.showingPlanner {
+                        // The panel itself is a separate window placed over this slot (see PlannerHost).
+                        Color.clear
+                            .frame(width: 300)
+                            .background(ContentAnchor { model.plannerHost.update($0, in: $1) })
                     }
                 }
-                .background(ContentAnchor { model.native.updateContentFrame($0, in: $1) })
-                .background(Color(nsColor: .windowBackgroundColor))
-                .clipShape(.rect(cornerRadius: 10))
-                if musicBar { MusicBar(music: model.music) }
+                HStack(spacing: 8) {
+                    FocusControl(focus: model.focus)
+                    if musicBar { MusicBar(music: model.music) }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding([.bottom, .trailing], 8)
         }
@@ -66,6 +78,30 @@ struct Sidebar: View {
                 AppButton(app: app, index: index)
             }
             Spacer()
+            SidebarClock()
+            Button { model.togglePlanner() } label: {
+                Image(systemName: "checklist")
+                    .font(.system(size: 14, weight: .medium))
+                    .frame(width: 36, height: 36)
+                    .background(RoundedRectangle(cornerRadius: 9).fill(.tint.opacity(model.showingPlanner ? 0.22 : 0)))
+                    .contentShape(.rect)
+                    .overlay(alignment: .topTrailing) {
+                        let count = model.planner.open.count
+                        if count > 0 && !model.showingPlanner {
+                            Text("\(count)")
+                                .font(.system(size: 9, weight: .bold))
+                                .monospacedDigit()
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 4)
+                                .frame(minWidth: 15, minHeight: 15)
+                                .background(Capsule().fill(.tint))
+                                .offset(x: 2, y: -2)
+                        }
+                    }
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(model.showingPlanner ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+            .help("Today (⌥N)")
             SettingsLink {
                 Image(systemName: "gearshape")
                     .font(.system(size: 14, weight: .medium))
@@ -92,6 +128,79 @@ struct Sidebar: View {
     }
 }
 
+// Stacked digital clock for the narrow sidebar, with the next timed task from the Today panel underneath.
+struct SidebarClock: View {
+    @EnvironmentObject private var model: HubModel
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            let now = context.date
+            let second = Calendar.current.component(.second, from: now)
+            let next = model.planner.open.compactMap { task in task.due.map { (task, $0) } }
+                .filter { $0.1 > now }.min { $0.1 < $1.1 }
+            Button { model.togglePlanner() } label: {
+                VStack(spacing: 5) {
+                    VStack(spacing: 0) {
+                        digits(now.formatted(.dateTime.hour(.twoDigits(amPM: .omitted))))
+                        HStack(spacing: 5) {
+                            ForEach(0..<2, id: \.self) { _ in
+                                Circle().fill(.tint).frame(width: 3, height: 3)
+                            }
+                        }
+                        .opacity(second % 2 == 0 ? 1 : 0.25)
+                        .animation(.easeInOut(duration: 0.4), value: second)
+                        .frame(height: 6)
+                        digits(now.formatted(.dateTime.minute(.twoDigits)))
+                    }
+                    .padding(.top, 7)
+                    .padding(.bottom, 6)
+                    .frame(width: 46)
+                    .background {
+                        RoundedRectangle(cornerRadius: 10).fill(.tint.opacity(0.1))
+                        RoundedRectangle(cornerRadius: 10).strokeBorder(.tint.opacity(0.25), lineWidth: 0.5)
+                    }
+                    .overlay(alignment: .bottom) {
+                        GeometryReader { geo in
+                            Capsule().fill(.tint.opacity(0.7))
+                                .frame(width: max(2, (geo.size.width - 16) * Double(second) / 59), height: 2)
+                                .offset(x: 8)
+                                .animation(.linear(duration: 1), value: second)
+                        }
+                        .frame(height: 2)
+                        .padding(.bottom, 3)
+                    }
+
+                    Text(now.formatted(.dateTime.weekday(.abbreviated)).uppercased() + " " + now.formatted(.dateTime.day()))
+                        .font(.system(size: 9, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.secondary)
+
+                    if let (task, due) = next {
+                        Label(due.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits)), systemImage: "bell.fill")
+                            .labelStyle(.titleAndIcon)
+                            .font(.system(size: 9, weight: .semibold, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundStyle(.tint)
+                            .help(task.title)
+                    }
+                }
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .help(now.formatted(date: .complete, time: .omitted))
+        }
+        .padding(.bottom, 4)
+    }
+
+    private func digits(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: 19, weight: .bold, design: .rounded))
+            .monospacedDigit()
+            .foregroundStyle(.primary)
+            .contentTransition(.numericText())
+            .animation(.spring(duration: 0.5), value: text)
+    }
+}
+
 struct AppButton: View {
     @EnvironmentObject private var model: HubModel
     let app: HubItem
@@ -105,7 +214,7 @@ struct AppButton: View {
                 .frame(width: 30, height: 30)
                 .opacity(model.sleeping.contains(app.id) ? 0.45 : 1)
                 .overlay(alignment: .topTrailing) {
-                    if let badge = model.badges[app.id] { BadgeView(text: badge).offset(x: 7, y: -6) }
+                    if let badge = model.badges[app.id], !model.badgesHidden { BadgeView(text: badge).offset(x: 7, y: -6) }
                 }
                 .padding(5)
                 .background(

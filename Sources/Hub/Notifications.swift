@@ -94,7 +94,90 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
 
     override init() {
         super.init()
-        UNUserNotificationCenter.current().delegate = self
+        let center = UNUserNotificationCenter.current()
+        center.delegate = self
+        center.setNotificationCategories([
+            UNNotificationCategory(identifier: "focusDone", actions: [
+                UNNotificationAction(identifier: "skipBreak", title: "Skip break"),
+            ], intentIdentifiers: []),
+            UNNotificationCategory(identifier: "breakDone", actions: [
+                UNNotificationAction(identifier: "startFocus", title: "Start focus"),
+            ], intentIdentifiers: []),
+            UNNotificationCategory(identifier: "task", actions: [
+                UNNotificationAction(identifier: "done", title: "Mark as done"),
+                UNNotificationAction(identifier: "snooze", title: "Remind me in 10 minutes"),
+            ], intentIdentifiers: []),
+        ])
+    }
+
+    private var held: [String] = []
+
+    func focusPhaseChanged(from: FocusTimer.Phase, to: FocusTimer.Phase, timer: FocusTimer) {
+        let content = UNMutableNotificationContent()
+        content.sound = .default
+        content.threadIdentifier = "focus"
+        content.userInfo = ["focus": true]
+        switch (from, to) {
+        case (.focus, .shortBreak), (.focus, .longBreak):
+            let minutes = Int(timer.duration(of: to) / 60)
+            content.title = "Focus session done"
+            content.body = "Take a \(minutes) minute break."
+            if !held.isEmpty {
+                let counts = Dictionary(grouping: held, by: { $0 }).map { "\($0.value.count) from \($0.key)" }.sorted()
+                content.body += " While you were focused: " + counts.joined(separator: ", ") + "."
+            }
+            content.categoryIdentifier = "focusDone"
+            held = []
+        case (.shortBreak, .idle), (.longBreak, .idle):
+            content.title = "Break's over"
+            content.body = "Ready for the next focus session?"
+            content.categoryIdentifier = "breakDone"
+        case (.focus, .idle):
+            // Stopped by hand: deliver what was held without a fuss.
+            guard !held.isEmpty else { return }
+            content.title = "While you were focused"
+            content.body = Dictionary(grouping: held, by: { $0 }).map { "\($0.value.count) from \($0.key)" }.sorted().joined(separator: ", ")
+            content.sound = nil
+            held = []
+        default:
+            return
+        }
+        Task {
+            guard await authorize() else { return }
+            try? await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "focus-" + UUID().uuidString, content: content, trigger: nil))
+        }
+    }
+
+    private func authorize() async -> Bool {
+        if authorized == nil {
+            authorized = (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])) ?? false
+        }
+        return authorized == true
+    }
+
+    // Reminders are rebuilt from the task list on every change: drop all pending ones, schedule the open tasks still ahead.
+    func syncTaskReminders(_ tasks: [PlanTask]) {
+        let now = Date()
+        let requests = tasks.compactMap { task -> UNNotificationRequest? in
+            guard !task.isDone, let due = task.due, due > now else { return nil }
+            let content = UNMutableNotificationContent()
+            content.title = task.title
+            content.subtitle = "Reminder · " + due.formatted(date: .omitted, time: .shortened)
+            content.sound = .default
+            content.categoryIdentifier = "task"
+            content.threadIdentifier = "today"
+            content.userInfo = ["task": task.id.uuidString]
+            let parts = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .second], from: due)
+            return UNNotificationRequest(identifier: "task-" + task.id.uuidString, content: content,
+                                         trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false))
+        }
+        Task {
+            let center = UNUserNotificationCenter.current()
+            let pending = await center.pendingNotificationRequests().map(\.identifier).filter { $0.hasPrefix("task-") }
+            center.removePendingNotificationRequests(withIdentifiers: pending)
+            guard !requests.isEmpty, await authorize() else { return }
+            for request in requests { try? await center.add(request) }
+        }
     }
 
     func post(_ note: WebNotification, from item: HubItem, iconFile: URL) {
@@ -105,6 +188,10 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
             return
         }
         guard UserDefaults.standard.bool(forKey: SettingsKey.webNotifications), item.notificationsOn else { return }
+        if model?.focusSilencing == true {
+            held.append(item.name)
+            return
+        }
 
         let content = UNMutableNotificationContent()
         content.title = note.title.isEmpty ? item.name : note.title
@@ -121,10 +208,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         }
 
         Task {
-            if authorized == nil {
-                authorized = (try? await center.requestAuthorization(options: [.alert, .sound, .badge])) ?? false
-            }
-            guard authorized == true else { return }
+            guard await authorize() else { return }
             try? await center.add(UNNotificationRequest(identifier: identifier, content: content, trigger: nil))
         }
     }
@@ -132,6 +216,10 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
                                             withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
         let app = notification.request.content.userInfo["app"] as? String
+        if notification.request.content.userInfo["task"] != nil || notification.request.content.userInfo["focus"] != nil {
+            completionHandler([.banner, .list, .sound])
+            return
+        }
         DispatchQueue.main.async {
             MainActor.assumeIsolated {
                 // The page is already in front of the user; the notification would only repeat it.
@@ -144,6 +232,26 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
                                             withCompletionHandler completionHandler: @escaping () -> Void) {
         let info = response.notification.request.content.userInfo
+        if let task = (info["task"] as? String).flatMap(UUID.init(uuidString:)) {
+            let action = response.actionIdentifier
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    self.model?.handleTaskReminder(task, action: action)
+                    completionHandler()
+                }
+            }
+            return
+        }
+        if info["focus"] != nil {
+            let action = response.actionIdentifier
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    self.model?.handleFocusAction(action)
+                    completionHandler()
+                }
+            }
+            return
+        }
         let app = (info["app"] as? String).flatMap(UUID.init(uuidString:))
         let js = (info["js"] as? NSNumber)?.intValue
         DispatchQueue.main.async {

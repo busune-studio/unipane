@@ -40,13 +40,15 @@ flowchart TD
 | `NativeAppHost.swift` | Native uygulamayı açar, penceresini içerik alanına AX API ile yerleştirir, gizler, odağı yönetir |
 | `Music.swift` | Spotify / Apple Music (osascript) ve Hub içindeki Spotify / Apple Music web oynatıcılarının durumu ve kontrolü, alt çubuk |
 | `Catalog.swift` | Hazır web servisleri kataloğu ve seçme ekranı |
-| `Views.swift` | Ana pencere, kenar çubuğu, üst şerit, ekleme ekranı, Mac uygulama seçici |
+| `Views.swift` | Ana pencere, kenar çubuğu (altta dijital saat ve sıradaki saatli görev), üst şerit, ekleme ekranı, Mac uygulama seçici |
 | `SettingsView.swift` | Ayarlar penceresi, `SettingsKey` (UserDefaults anahtarları) |
 | `WindowFill.swift` | Yeşil düğme: macOS tam ekranı yerine aynı masaüstünde ekranı doldurma |
 | `Shortcuts.swift` | Sistem geneli kısayollar (Carbon `RegisterEventHotKey`) ve ⌥Tab geçiş paneli |
+| `Planner.swift` | Sağ panel (⌥N): "Today" görev listesi ve not; `planner.json` |
+| `Focus.swift` | Pomodoro zamanlayıcısı (`FocusTimer`) ve alt çubuktaki odak denetimi |
 | `Notifications.swift` | Web bildirimlerini macOS bildirimine çeviren köprü (`Notification` yerine geçen betik + `UNUserNotificationCenter`) |
 
-Veri: `~/Library/Application Support/Hub/apps.json` ve `icons/`. Ayarlar: `UserDefaults` (`studio.busune.hub`). Web oturumları: `WKWebsiteDataStore.default()` (tüm web uygulamaları tek profil paylaşır; bir Google girişi hepsinde geçerli).
+Veri: `~/Library/Application Support/Hub/apps.json`, `planner.json` ve `icons/`. Ayarlar: `UserDefaults` (`studio.busune.hub`). Web oturumları: `WKWebsiteDataStore.default()` (tüm web uygulamaları tek profil paylaşır; bir Google girişi hepsinde geçerli).
 
 ## Alınmış kararlar (nedenleriyle)
 - **Electron → Swift/WebKit.** Electron'da Google girişi engelleniyordu ve Netflix için Widevine gerekiyordu. WKWebView'da Safari UA ile Google girişi çalışıyor, Netflix FairPlay ile oynuyor.
@@ -71,11 +73,15 @@ open build/Hub.app
 
 - **Kısayollar:** Gerçek ⌘Tab sistemin; Hub'ınki ⌥Tab (⌘Tab gibi: ⌥ basılıyken Tab/⇧Tab, bırakınca geçer, ⌥Esc vazgeçer) ve ⌥⌘1…9. Carbon hot key'leri native uygulama öndeyken de çalışır ve ek izin istemez; ⌥'nin bırakılması `NSEvent.modifierFlags` 60 Hz yoklanarak anlaşılır. Ayarlardan kapatılabilir.
 - **Bildirimler:** Gömülü WebKit'te `Notification` çalışmıyor; her sayfaya belge başında bir betik `window.Notification`, `ServiceWorkerRegistration.showNotification` ve izin sorgusunu "granted" olarak değiştirip `hubNotification` mesajıyla Hub'a iletir. Hub `UNUserNotificationCenter` ile gösterir (servis simgesi ek olarak), tıklanınca servisi öne alır ve sayfanın `onclick`'ini çağırır. Servis o an öndeyse bildirim gösterilmez. Service worker'ın kendi içinden gönderdiği bildirimler yakalanamaz.
+- **Today paneli:** Üretkenlik araçları uygulama değil yüzey: kenar çubuğuna uygulama olarak eklenmez, içerik alanının sağında açılan panel olur (içerik daralır, native pencere de buna göre yerleşir). Panel ana pencerenin parçası değil: ana pencerede boş bir yuva bırakılır, panel bu yuvanın üstüne konan ayrı, etkinleştirmeyen (`nonactivatingPanel`) bir pencerede durur. Alt pencere (child window) değildir: alt pencereye tıklamak ana pencereyi öne getirip ortadaki native uygulamayı örtüyordu. Bunun yerine yuvayı izler, Hub penceresi öne geldiğinde (key/main olunca, Hub etkinleşince) kendini yeniden üste alır. ×, Esc ve kenar çubuğu düğmesi her zaman kapatır; ⌥N Hub ya da ortadaki uygulama öndeyse kapatır, değilse açar. Böylece klavyeyi alırken Hub öne gelmez ve ortadaki native uygulama önde kalır. Açarken önce ortadaki uygulama (native ya da Hub) öne getirilir, panel ondan sonra klavyeyi alır; sonradan öne gelen uygulama klavyeyi geri alırdı. Bitmemiş görevler ertesi güne devreder ("From Mon"), bitenler günü bitince listeden düşer, 30 günden eski bitenler silinir. ⌥N Hub dışından her zaman açar, yalnızca Hub öndeyken kapatır. Görevin başına ya da sonuna yazılan saat ("14:00 Rapor", "Rapor 14.30") bugünün hatırlatması olur: başlıktan ayrılır, satırda etiket olarak görünür, geçince kırmızıya döner. Hatırlatmalar her görev değişikliğinde baştan kurulur (bekleyen tüm `task-` bildirimleri silinir, ileri tarihli açık görevler yeniden eklenir); bildirimde "Mark as done" ve "Remind me in 10 minutes" eylemleri var. Günün ilk Hub kullanımında (açılış ya da Hub'ın öne gelmesi) panel selamla kendiliğinden açılır; `lastDailyPlan` UserDefaults'ta tutulur, ayarlardan kapatılabilir.
+
+- **Odak (pomodoro):** Alt çubuğun solunda; müzik çubuğu kapalı ya da müzik yokken de görünür. Odak → kısa mola (her 4. odaktan sonra 3 kat uzun mola) → boşta. Süre `Timer` ile izlenir, çalışırken App Nap'e karşı `ProcessInfo.beginActivity` tutulur. Odak sırasında (ayar açıksa) Hub'ın web bildirimleri gösterilmez, servis adlarıyla biriktirilir ve mola bildiriminde tek özet olarak gelir; rozetler gizlenir. Mac uygulamalarının kendi bildirimlerine dokunulamaz. Günün tamamlanan odak sayısı `focusDay`/`focusCount` ile UserDefaults'ta. Today panelindeki bir görevden odak başlatılabilir, görev adı çubukta görünür.
 
 ## Bilinen sınırlar ve sıradaki fikirler
 - Native pencere Hub taşınırken bir an geriden gelir; birden çok penceresi olan uygulamada yalnızca ana pencere hizalanır.
 - Hub dışına ⌘Tab ile geçince otomatik PiP yok (yalnızca Hub içi sekme geçişi).
 - Rozetler: web servislerinde başlığın başındaki sayı ("(3) WhatsApp"); sayıyı başa koymayan servislerde (Gmail) rozet çıkmaz. Mac uygulamalarında Dock'taki rozet AX ile okunur.
 - Uyutma yalnızca web servislerine uygulanır; "Keep always on" işaretli servisler Hub açılırken yüklenir ve hiç uyumaz. Müzik çalan veya PiP'teki sayfa uyumaz.
+- Üretkenlik yol haritası (sırayla): 1) Today paneli ✓ 2) saatli görev hatırlatması ve sabah planı ✓ 3) alt çubukta pomodoro + odak modu ✓ 4) alışkanlıklar: istenmedi, yapılmayacak.
 - Fikirler: Hub dışına çıkınca otomatik PiP, macOS tam ekranında native pencerelerin de gelmesi (elzem değil). Yan yana görünüm bekleyebilir. Komut paleti ve pano geçmişi istenmiyor (pano için Raycast kullanılıyor).
 - Toplantı şeridi bekletiliyor: Mac Takvim'inde iş hesabı yok, yeni Outlook AppleScript desteklemiyor. Aday kaynak: Outlook web'in takvim yayınlama (ICS) linki, ayarlarda isteğe bağlı.

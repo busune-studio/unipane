@@ -40,6 +40,8 @@ struct HubCommands: Commands {
                     .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: .command)
             }
             Divider()
+            Button("Today Panel") { model.togglePlanner() }
+                .keyboardShortcut("n", modifiers: .option)
             Button("Add app…") { model.showingAddSheet = true }
                 .keyboardShortcut("n", modifiers: [.command, .shift])
         }

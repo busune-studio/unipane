@@ -68,6 +68,7 @@ final class AppSwitcher: ObservableObject {
         let center = HotKeyCenter.shared
         if let id = center.register(kVK_Tab, optionKey, action: { [weak self] in self?.step(1) }) { hotKeys.append(id) }
         if let id = center.register(kVK_Tab, optionKey | shiftKey, action: { [weak self] in self?.step(-1) }) { hotKeys.append(id) }
+        if let id = center.register(kVK_ANSI_N, optionKey, action: { [weak self] in self?.model?.togglePlanner() }) { hotKeys.append(id) }
         for (index, key) in Self.digitKeys.enumerated() {
             if let id = center.register(key, optionKey | cmdKey, action: { [weak self] in self?.jump(to: index) }) { hotKeys.append(id) }
         }
@@ -191,7 +192,7 @@ private struct SwitcherView: View {
         .frame(width: 64, height: 64)
         .clipShape(.rect(cornerRadius: 12))
         .overlay(alignment: .topTrailing) {
-            if let badge = model.badges[item.id] { BadgeView(text: badge).offset(x: 6, y: -6) }
+            if let badge = model.badges[item.id], !model.badgesHidden { BadgeView(text: badge).offset(x: 6, y: -6) }
         }
     }
 }

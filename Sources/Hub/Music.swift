@@ -458,7 +458,7 @@ private extension PlayerSource {
     var isWeb: Bool { if case .web = self { true } else { false } }
 }
 
-private struct BarButton: View {
+struct BarButton: View {
     let symbol: String
     var size: CGFloat = 12
     var active = false
@@ -497,7 +497,7 @@ private struct PlayButton: View {
     }
 }
 
-private struct HoverButtonStyle: ButtonStyle {
+struct HoverButtonStyle: ButtonStyle {
     var highlight = true
 
     func makeBody(configuration: Configuration) -> some View {
