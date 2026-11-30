@@ -11,8 +11,36 @@ enum MusicSource: String, CaseIterable, Identifiable {
     var isRunning: Bool { !NSRunningApplication.runningApplications(withBundleIdentifier: rawValue).isEmpty }
 }
 
+enum PlayerSource: Equatable {
+    case app(MusicSource)
+    case web(id: UUID, name: String)
+
+    var displayName: String {
+        switch self {
+        case .app(let source): source.displayName
+        case .web(_, let name): name
+        }
+    }
+}
+
+enum MediaCommand {
+    case playPause, next, previous
+    case seek(Double)
+    case volume(Double)
+
+    var appleScript: String {
+        switch self {
+        case .playPause: "playpause"
+        case .next: "next track"
+        case .previous: "previous track"
+        case .seek(let seconds): "set player position to \(Int(seconds))"
+        case .volume(let value): "set sound volume to \(Int(value.rounded()))"
+        }
+    }
+}
+
 struct NowPlaying: Equatable {
-    var source: MusicSource
+    var source: PlayerSource
     var title: String
     var artist: String
     var artworkURL: URL?
@@ -20,12 +48,15 @@ struct NowPlaying: Equatable {
     var position: Double
     var isPlaying: Bool
     var volume: Double
+    // False for web players whose audio element is out of reach (Spotify's web player keeps it outside the DOM).
+    var canAdjust = true
 }
 
 // Talks to Spotify and Apple Music over AppleScript (osascript), so it never blocks the main thread and never launches a player that isn't running.
 @MainActor
 final class MusicController: ObservableObject {
     @Published private(set) var nowPlaying: NowPlaying?
+    var webPlayers: () -> [(id: UUID, name: String, session: WebSession)] = { [] }
 
     private var timer: Timer?
     private var polling = false
@@ -59,11 +90,15 @@ final class MusicController: ObservableObject {
         default: [.spotify, .music]
         }
         let running = candidates.filter(\.isRunning)
+        let web = preference == "auto" ? webPlayers() : []
         let gen = generation
         Task {
             var states: [NowPlaying] = []
             for source in running {
                 if let state = await Self.fetch(source) { states.append(state) }
+            }
+            for player in web {
+                if let state = await player.session.nowPlaying(id: player.id, name: player.name) { states.append(state) }
             }
             guard gen == generation else { polling = false; return }
             nowPlaying = states.first(where: \.isPlaying) ?? states.first
@@ -78,24 +113,28 @@ final class MusicController: ObservableObject {
         schedule(after: 0.25)
     }
 
-    func playPause() { send("playpause") }
-    func next() { send("next track") }
-    func previous() { send("previous track") }
+    func playPause() { send(.playPause) }
+    func next() { send(.next) }
+    func previous() { send(.previous) }
 
     func seek(to fraction: Double) {
         guard let now = nowPlaying else { return }
         let seconds = max(0, min(1, fraction)) * now.duration
         nowPlaying?.position = seconds
-        send("set player position to \(Int(seconds))")
+        send(.seek(seconds))
     }
 
     func setVolume(_ value: Double) {
         nowPlaying?.volume = value
-        send("set sound volume to \(Int(value.rounded()))", refresh: false)
+        send(.volume(value), refresh: false)
     }
 
     func showPlayer(using model: HubModel) {
-        guard let source = nowPlaying?.source else { return }
+        guard let player = nowPlaying?.source else { return }
+        guard case .app(let source) = player else {
+            if case .web(let id, _) = player { model.select(id) }
+            return
+        }
         if let item = model.apps.first(where: { if case .native(let id, _) = $0.kind { id == source.rawValue } else { false } }) {
             model.select(item.id)
         } else if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: source.rawValue) {
@@ -103,10 +142,15 @@ final class MusicController: ObservableObject {
         }
     }
 
-    private func send(_ command: String, refresh: Bool = true) {
+    private func send(_ command: MediaCommand, refresh: Bool = true) {
         guard let source = nowPlaying?.source else { return }
         Task {
-            _ = await Self.run("tell application \"\(source.appName)\" to \(command)")
+            switch source {
+            case .app(let app):
+                _ = await Self.run("tell application \"\(app.appName)\" to \(command.appleScript)")
+            case .web(let id, _):
+                await webPlayers().first { $0.id == id }?.session.perform(command)
+            }
             if refresh { refreshSoon() }
         }
     }
@@ -138,7 +182,7 @@ final class MusicController: ObservableObject {
         guard parts.count >= 7, !parts[1].isEmpty else { return nil }
         let number = { (s: String) in Double(s.replacingOccurrences(of: ",", with: ".").trimmingCharacters(in: .whitespaces)) ?? 0 }
         return NowPlaying(
-            source: source,
+            source: .app(source),
             title: parts[1],
             artist: parts[2],
             artworkURL: URL(string: parts[3]),
@@ -195,11 +239,13 @@ struct MusicBar: View {
                 }
 
                 ProgressScrubber(position: now.position, duration: now.duration) { music.seek(to: $0) }
+                    .allowsHitTesting(now.canAdjust)
 
                 Image(systemName: "speaker.wave.2.fill").font(.system(size: 11)).foregroundStyle(.secondary)
                 Slider(value: Binding(get: { now.volume }, set: { music.setVolume($0) }), in: 0...100)
                     .controlSize(.mini)
                     .frame(width: 90)
+                    .disabled(!now.canAdjust)
             }
             .padding(.horizontal, 12)
             .frame(height: 48)
@@ -210,7 +256,10 @@ struct MusicBar: View {
     private func artwork(_ now: NowPlaying) -> some View {
         if let url = now.artworkURL {
             AsyncImage(url: url) { $0.resizable().scaledToFill() } placeholder: { Color.secondary.opacity(0.2) }
-        } else if let appURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: now.source.rawValue) {
+        } else if case .web(let id, _) = now.source, let icon = model.icons[id] {
+            Image(nsImage: icon).resizable()
+        } else if case .app(let source) = now.source,
+                  let appURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: source.rawValue) {
             Image(nsImage: NSWorkspace.shared.icon(forFile: appURL.path)).resizable()
         } else {
             Color.secondary.opacity(0.2)

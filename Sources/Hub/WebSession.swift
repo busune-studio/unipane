@@ -94,6 +94,77 @@ final class WebSession: NSObject, ObservableObject {
 
     func togglePictureInPicture() { pictureInPicture(.toggle) }
 
+    // Spotify's web player keeps its audio element outside the DOM, so time and buttons come from its data-testid markup.
+    private static let mediaPrelude = """
+    const media = [...document.querySelectorAll('audio, video')];
+    const el = media.find(m => !m.paused && !m.ended) ?? media.find(m => m.currentTime > 0 && isFinite(m.duration)) ?? null;
+    const clock = (id) => {
+      const text = document.querySelector(`[data-testid="${id}"]`)?.textContent?.trim();
+      return text ? text.split(':').reduce((total, part) => total * 60 + Number(part), 0) : null;
+    };
+    const click = (selectors) => {
+      for (const selector of selectors) {
+        const button = document.querySelector(selector);
+        if (button) { button.click(); return true; }
+      }
+      return false;
+    };
+    """
+
+    func nowPlaying(id: UUID, name: String) async -> NowPlaying? {
+        let js = Self.mediaPrelude + """
+        const session = navigator.mediaSession;
+        const meta = session?.metadata;
+        if (!meta || !meta.title) return null;
+        const art = [...(meta.artwork ?? [])].sort((a, b) => (parseInt(b.sizes) || 0) - (parseInt(a.sizes) || 0))[0];
+        return {
+          title: meta.title, artist: meta.artist ?? '', artwork: art?.src ?? '',
+          position: el ? el.currentTime : (clock('playback-position') ?? 0),
+          duration: el && isFinite(el.duration) ? el.duration : (clock('playback-duration') ?? 0),
+          playing: session.playbackState === 'playing' || (el ? !el.paused : false),
+          volume: el ? Math.round(el.volume * 100) : 100,
+          adjustable: !!el,
+        };
+        """
+        guard let result = try? await webView.callAsyncJavaScript(js, arguments: [:], in: nil, contentWorld: .page),
+              let info = result as? [String: Any], let title = info["title"] as? String else { return nil }
+        let number = { (key: String) in (info[key] as? NSNumber)?.doubleValue ?? 0 }
+        return NowPlaying(
+            source: .web(id: id, name: name),
+            title: title,
+            artist: info["artist"] as? String ?? "",
+            artworkURL: (info["artwork"] as? String).flatMap { $0.isEmpty ? nil : URL(string: $0) },
+            duration: number("duration"),
+            position: number("position"),
+            isPlaying: info["playing"] as? Bool ?? false,
+            volume: number("volume"),
+            canAdjust: info["adjustable"] as? Bool ?? false
+        )
+    }
+
+    func perform(_ command: MediaCommand) async {
+        let (action, value): (String, Double) = switch command {
+        case .playPause: ("playpause", 0)
+        case .next: ("next", 0)
+        case .previous: ("previous", 0)
+        case .seek(let seconds): ("seek", seconds)
+        case .volume(let level): ("volume", level)
+        }
+        let js = Self.mediaPrelude + """
+        switch (action) {
+          case 'playpause':
+            if (!click(['[data-testid="control-button-playpause"]']) && el) { el.paused ? el.play() : el.pause(); }
+            break;
+          case 'next': click(['[data-testid="control-button-skip-forward"]', '.ytp-next-button']); break;
+          case 'previous': click(['[data-testid="control-button-skip-back"]', '.ytp-prev-button']); break;
+          case 'seek': if (el) el.currentTime = value; break;
+          case 'volume': if (el) el.volume = value / 100; break;
+        }
+        return true;
+        """
+        _ = try? await webView.callAsyncJavaScript(js, arguments: ["action": action, "value": value], in: nil, contentWorld: .page)
+    }
+
     func enterPictureInPictureIfPlaying() { pictureInPicture(.enter) }
 
     func exitPictureInPictureIfActive() { pictureInPicture(.exit) }

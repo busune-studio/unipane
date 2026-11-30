@@ -38,7 +38,7 @@ flowchart TD
 | `HubModel.swift` | Uygulama listesi (`HubItem`: web veya native), seçim, `apps.json` kalıcılığı, simge önbelleği |
 | `WebSession.swift` | Her web uygulaması için bir `WKWebView`; Safari UA, popup pencereleri, PiP |
 | `NativeAppHost.swift` | Native uygulamayı açar, penceresini içerik alanına AX API ile yerleştirir, gizler, odağı yönetir |
-| `Music.swift` | Spotify / Apple Music durumu ve kontrolü (osascript), alt çubuk |
+| `Music.swift` | Spotify / Apple Music (osascript) ve Hub içindeki web oynatıcıların durumu ve kontrolü, alt çubuk |
 | `Catalog.swift` | Hazır web servisleri kataloğu ve seçme ekranı |
 | `Views.swift` | Ana pencere, kenar çubuğu, üst şerit, ekleme ekranı, Mac uygulama seçici |
 | `SettingsView.swift` | Ayarlar penceresi, `SettingsKey` (UserDefaults anahtarları) |
@@ -54,7 +54,7 @@ Veri: `~/Library/Application Support/Hub/apps.json` ve `icons/`. Ayarlar: `UserD
 - **Native uygulamalar gerçekten gömülemez.** macOS başka uygulamanın penceresini içine almaya izin vermiyor; pencere içerik alanının üstüne AX API ile konumlanıyor. Erişilebilirlik izni gerekir. Pencere masaüstleri (Spaces) arasında taşınamaz. Gizleme AX `kAXHiddenAttribute` ile yapılır: Safari `NSRunningApplication.hide()` komutunu yok sayıyor, Teams ise gizlendikten sonra geri gelebildiği için yarım saniye sonra tekrar kontrol edilir.
 - **macOS tam ekranı kapalı.** Tam ekran Hub'ı ayrı Space'e taşıyor, native pencereler gelemiyor. Yeşil düğme / ⌃⌘F aynı masaüstünde `visibleFrame`'i dolduruyor.
 - **Odak:** Hub'daki bir tıklamadan (müzik çubuğu, üst şerit) sonra seçili native uygulama 0,2 sn sonra tekrar öne getirilir; sheet açıksa veya ayarlar penceresi öndeyse getirilmez.
-- **Müzik:** MediaRemote özel çerçevesi yeni macOS'ta kısıtlı; bu yüzden Spotify ve Apple Music'e osascript ile soruluyor. Uygulama açık değilse dokunulmaz (açılmaz).
+- **Müzik:** MediaRemote özel çerçevesi yeni macOS'ta kısıtlı; bu yüzden Spotify ve Apple Music'e osascript ile soruluyor. Uygulama açık değilse dokunulmaz (açılmaz). Hub içindeki web oynatıcılar (Spotify web, YouTube) `navigator.mediaSession` ile okunur; Spotify web ses öğesini DOM dışında tuttuğu için süre ve düğmeler `data-testid` işaretlerinden alınır, çubuktan ileri sarma ve ses ayarı orada çalışmaz.
 
 ## Derleme ve imzalama
 ```bash

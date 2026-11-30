@@ -70,6 +70,10 @@ final class HubModel: ObservableObject {
             }
         }
         selectedID = apps.first?.id
+        music.webPlayers = { [weak self] in
+            guard let self else { return [] }
+            return self.apps.compactMap { item in self.sessions[item.id].map { (item.id, item.name, $0) } }
+        }
         if let first = apps.first, first.isNative { native.show(first) }
     }
 
