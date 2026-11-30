@@ -8,6 +8,7 @@ enum SettingsKey {
     static let musicBar = "musicBar"
     static let musicSource = "musicSource"
     static let nativeInset = "nativeInset"
+    static let sleepAfter = "sleepAfterMinutes"
 
     static func registerDefaults() {
         UserDefaults.standard.register(defaults: [
@@ -17,6 +18,7 @@ enum SettingsKey {
             musicBar: true,
             musicSource: "auto",
             nativeInset: 10.0,
+            sleepAfter: 30,
         ])
     }
 
@@ -115,6 +117,7 @@ private struct GeneralSettings: View {
     @AppStorage(SettingsKey.accent) private var accent = AccentPalette.system.rawValue
     @AppStorage(SettingsKey.autoPiP) private var autoPiP = true
     @AppStorage(SettingsKey.nativeInset) private var nativeInset = 10.0
+    @AppStorage(SettingsKey.sleepAfter) private var sleepAfter = 30
     @ViewState private var launchAtLogin = SMAppService.mainApp.status == .enabled
     @ViewState private var loginError: String?
 
@@ -140,6 +143,19 @@ private struct GeneralSettings: View {
                     }
                 }
             if let loginError { Text(loginError).font(.caption).foregroundStyle(.red) }
+
+            Section("Web servisleri") {
+                Picker("Kullanılmayanları uyut", selection: $sleepAfter) {
+                    Text("Kapalı").tag(0)
+                    Text("15 dakika sonra").tag(15)
+                    Text("30 dakika sonra").tag(30)
+                    Text("1 saat sonra").tag(60)
+                    Text("3 saat sonra").tag(180)
+                }
+                Text("Uyuyan servis bellekten çıkar, tıklayınca yeniden yüklenir. Bildirim beklediğin servisleri (ör. WhatsApp) kenar çubuğunda sağ tıklayıp \"Her zaman açık tut\" yap.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
 
             Section("Video") {
                 Toggle("Sekme değiştirince oynayan videoyu resim içinde resme al", isOn: $autoPiP)

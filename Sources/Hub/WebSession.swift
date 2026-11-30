@@ -46,12 +46,14 @@ final class WebSession: NSObject, ObservableObject {
     private var observations: [NSKeyValueObservation] = []
     private var popups: [PopupWindow] = []
     private let onIcon: (NSImage) -> Void
+    private let onBadge: (String?) -> Void
     private var iconFetched = false
 
-    init(name: String, homeURL: URL, onIcon: @escaping (NSImage) -> Void) {
+    init(name: String, homeURL: URL, onIcon: @escaping (NSImage) -> Void, onBadge: @escaping (String?) -> Void) {
         self.name = name
         self.homeURL = homeURL
         self.onIcon = onIcon
+        self.onBadge = onBadge
         webView = WKWebView(frame: .zero, configuration: WebEngine.makeConfiguration())
         super.init()
         webView.navigationDelegate = self
@@ -142,6 +144,14 @@ final class WebSession: NSObject, ObservableObject {
         )
     }
 
+    func isPlayingMedia() async -> Bool {
+        let js = Self.mediaPrelude + """
+        return !!document.pictureInPictureElement || navigator.mediaSession?.playbackState === 'playing' || (el ? !el.paused : false);
+        """
+        let result = try? await webView.callAsyncJavaScript(js, arguments: [:], in: nil, contentWorld: .page)
+        return result as? Bool ?? false
+    }
+
     func perform(_ command: MediaCommand) async {
         let (action, value): (String, Double) = switch command {
         case .playPause: ("playpause", 0)
@@ -183,8 +193,18 @@ final class WebSession: NSObject, ObservableObject {
         syncState()
     }
 
+    // Web apps put their unread count at the front of the title: "(3) WhatsApp", "(2) Chat | Microsoft Teams".
+    // Only a leading count is used, so titles like "Concert (2019)" don't show a badge.
+    static func badge(fromTitle title: String) -> String? {
+        guard let range = title.range(of: #"^\s*\(\d+\)"#, options: .regularExpression),
+              let count = Int(title[range].filter(\.isNumber)), count > 0 else { return nil }
+        return count > 99 ? "99+" : String(count)
+    }
+
     private func syncState() {
-        title = webView.title ?? ""
+        let newTitle = webView.title ?? ""
+        if newTitle != title { onBadge(Self.badge(fromTitle: newTitle)) }
+        title = newTitle
         url = webView.url
         canGoBack = webView.canGoBack
         canGoForward = webView.canGoForward

@@ -35,8 +35,8 @@ flowchart TD
 
 | Dosya | Görev |
 |---|---|
-| `HubModel.swift` | Uygulama listesi (`HubItem`: web veya native), seçim, `apps.json` kalıcılığı, simge önbelleği |
-| `WebSession.swift` | Her web uygulaması için bir `WKWebView`; Safari UA, popup pencereleri, PiP |
+| `HubModel.swift` | Uygulama listesi (`HubItem`: web veya native), seçim, `apps.json` kalıcılığı, simge önbelleği, okunmamış rozetleri, kullanılmayan web servislerini uyutma |
+| `WebSession.swift` | Her web uygulaması için bir `WKWebView`; Safari UA, popup pencereleri, PiP, başlıktan okunmamış sayısı |
 | `NativeAppHost.swift` | Native uygulamayı açar, penceresini içerik alanına AX API ile yerleştirir, gizler, odağı yönetir |
 | `Music.swift` | Spotify / Apple Music (osascript) ve Hub içindeki web oynatıcıların durumu ve kontrolü, alt çubuk |
 | `Catalog.swift` | Hazır web servisleri kataloğu ve seçme ekranı |
@@ -70,4 +70,7 @@ open build/Hub.app
 ## Bilinen sınırlar ve sıradaki fikirler
 - Native pencere Hub taşınırken bir an geriden gelir; birden çok penceresi olan uygulamada yalnızca ana pencere hizalanır.
 - Hub dışına ⌘Tab ile geçince otomatik PiP yok (yalnızca Hub içi sekme geçişi).
-- Fikirler: komut paleti (⌘K), her yerden çalışan hızlı geçiş kısayolları, yan yana görünüm, takvimden sonraki toplantı şeridi, pano geçmişi (eski Electron Hub'da vardı).
+- Rozetler: web servislerinde başlığın başındaki sayı ("(3) WhatsApp"); sayıyı başa koymayan servislerde (Gmail) rozet çıkmaz. Mac uygulamalarında Dock'taki rozet AX ile okunur.
+- Uyutma yalnızca web servislerine uygulanır; "Her zaman açık tut" işaretli servisler Hub açılırken yüklenir ve hiç uyumaz. Müzik çalan veya PiP'teki sayfa uyumaz.
+- Fikirler: her yerden çalışan hızlı geçiş kısayolları, Hub dışına çıkınca otomatik PiP, yan yana görünüm, pano geçmişi, komut paleti (⌘K).
+- Toplantı şeridi bekletiliyor: Mac Takvim'inde iş hesabı yok, yeni Outlook AppleScript desteklemiyor. Aday kaynak: Outlook web'in takvim yayınlama (ICS) linki, ayarlarda isteğe bağlı.

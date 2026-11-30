@@ -105,6 +105,24 @@ final class NativeAppHost: ObservableObject {
 
     func refreshLayout() { realign() }
 
+    // Badge text the Dock shows for each app, keyed by the app's path.
+    func dockBadges() -> [String: String] {
+        guard isTrusted, let dock = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.dock").first else { return [:] }
+        func value(_ element: AXUIElement, _ attribute: String) -> CFTypeRef? {
+            var result: CFTypeRef?
+            return AXUIElementCopyAttributeValue(element, attribute as CFString, &result) == .success ? result : nil
+        }
+        var badges: [String: String] = [:]
+        let lists = value(AXUIElementCreateApplication(dock.processIdentifier), kAXChildrenAttribute) as? [AXUIElement] ?? []
+        for list in lists {
+            for item in value(list, kAXChildrenAttribute) as? [AXUIElement] ?? [] {
+                guard let url = value(item, kAXURLAttribute) as? URL, let label = value(item, "AXStatusLabel") as? String else { continue }
+                badges[url.standardizedFileURL.path] = label
+            }
+        }
+        return badges
+    }
+
     private func realign() {
         guard let item = active, case .native(let bundleID, _) = item.kind,
               let app = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first else { return }

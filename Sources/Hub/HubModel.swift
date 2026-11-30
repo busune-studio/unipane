@@ -10,6 +10,7 @@ struct HubItem: Identifiable, Codable, Hashable {
     var id: UUID
     var name: String
     var kind: Kind
+    var keepAwake: Bool?
 
     init(id: UUID = UUID(), name: String, kind: Kind) {
         self.id = id
@@ -26,6 +27,8 @@ struct HubItem: Identifiable, Codable, Hashable {
         if case .native = kind { return true }
         return false
     }
+
+    var isKeptAwake: Bool { keepAwake ?? false }
 }
 
 private struct LegacyWebItem: Decodable {
@@ -40,10 +43,15 @@ final class HubModel: ObservableObject {
     @Published private(set) var selectedID: UUID?
     @Published private(set) var icons: [UUID: NSImage] = [:]
     @Published var showingAddSheet = false
+    @Published private(set) var badges: [UUID: String] = [:]
+    @Published private(set) var sleeping: Set<UUID> = []
 
     let native = NativeAppHost()
     let music = MusicController()
-    private var sessions: [UUID: WebSession] = [:]
+    @Published private(set) var sessions: [UUID: WebSession] = [:]
+    private var lastUsed: [UUID: Date] = [:]
+    private var maintenanceTimer: Timer?
+    private var maintenanceTicks = 0
 
     private static let supportDir: URL = {
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -70,11 +78,67 @@ final class HubModel: ObservableObject {
             }
         }
         selectedID = apps.first?.id
+        if let first = apps.first, first.webURL != nil { _ = session(for: first) }
         music.webPlayers = { [weak self] in
             guard let self else { return [] }
             return self.apps.compactMap { item in self.sessions[item.id].map { (item.id, item.name, $0) } }
         }
         if let first = apps.first, first.isNative { native.show(first) }
+        for item in apps where item.webURL != nil && item.isKeptAwake { _ = session(for: item) }
+        maintenanceTimer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.maintain() }
+        }
+        maintain()
+    }
+
+    var liveSessions: [WebSession] { apps.compactMap { sessions[$0.id] } }
+
+    private func maintain() {
+        refreshNativeBadges()
+        maintenanceTicks += 1
+        if maintenanceTicks % 12 == 0 { sleepIdleSessions() }
+    }
+
+    private func refreshNativeBadges() {
+        let dock = native.dockBadges()
+        for item in apps {
+            guard case .native(_, let path) = item.kind else { continue }
+            setBadge(dock[URL(fileURLWithPath: path).standardizedFileURL.path], for: item.id)
+        }
+    }
+
+    private func setBadge(_ badge: String?, for id: UUID) {
+        let value = badge?.isEmpty == false ? badge : nil
+        if badges[id] != value { badges[id] = value }
+    }
+
+    // Unloads web services that haven't been opened for a while; a playing page (music, picture in picture) stays.
+    private func sleepIdleSessions() {
+        let minutes = UserDefaults.standard.integer(forKey: SettingsKey.sleepAfter)
+        guard minutes > 0 else { return }
+        let cutoff = Date().addingTimeInterval(-Double(minutes) * 60)
+        for item in apps where item.webURL != nil && !item.isKeptAwake && item.id != selectedID {
+            guard let session = sessions[item.id], (lastUsed[item.id] ?? .distantPast) < cutoff else { continue }
+            let id = item.id
+            Task {
+                if await session.isPlayingMedia() {
+                    lastUsed[id] = Date()
+                    return
+                }
+                guard selectedID != id, sessions[id] === session else { return }
+                session.tearDown()
+                sessions[id] = nil
+                badges[id] = nil
+                sleeping.insert(id)
+            }
+        }
+    }
+
+    func setKeepAwake(_ id: UUID, _ keep: Bool) {
+        guard let index = apps.firstIndex(where: { $0.id == id }) else { return }
+        apps[index].keepAwake = keep ? true : nil
+        if keep, apps[index].webURL != nil { _ = session(for: apps[index]) }
+        save()
     }
 
     private static func loadApps() -> [HubItem] {
@@ -96,8 +160,12 @@ final class HubModel: ObservableObject {
     func session(for item: HubItem) -> WebSession {
         if let existing = sessions[item.id] { return existing }
         let id = item.id
-        let session = WebSession(name: item.name, homeURL: item.webURL!) { [weak self] image in self?.setIcon(image, for: id) }
+        let session = WebSession(name: item.name, homeURL: item.webURL!,
+                                 onIcon: { [weak self] image in self?.setIcon(image, for: id) },
+                                 onBadge: { [weak self] badge in self?.setBadge(badge, for: id) })
         sessions[id] = session
+        lastUsed[id] = Date()
+        sleeping.remove(id)
         return session
     }
 
@@ -108,6 +176,10 @@ final class HubModel: ObservableObject {
             sessions[previous.id]?.enterPictureInPictureIfPlaying()
         }
         sessions[id]?.exitPictureInPictureIfActive()
+        if let previous { lastUsed[previous.id] = Date() }
+        lastUsed[id] = Date()
+        // Created here rather than while the view reads currentSession, so publishing it doesn't happen during a view update.
+        if item.webURL != nil { _ = session(for: item) }
         selectedID = id
         if let previous, previous.isNative, previous.id != id { native.hide(previous) }
         if item.isNative {
@@ -147,6 +219,7 @@ final class HubModel: ObservableObject {
         apps[index].kind = .web(url: url)
         sessions[id]?.tearDown()
         sessions[id] = nil
+        if selectedID == id || apps[index].isKeptAwake { _ = session(for: apps[index]) }
         save()
     }
 
@@ -154,6 +227,8 @@ final class HubModel: ObservableObject {
         if let item = apps.first(where: { $0.id == id }), item.isNative, selectedID == id { native.release() }
         sessions[id]?.tearDown()
         sessions[id] = nil
+        badges[id] = nil
+        sleeping.remove(id)
         icons[id] = nil
         try? FileManager.default.removeItem(at: Self.iconFile(id))
         apps.removeAll { $0.id == id }

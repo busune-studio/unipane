@@ -12,7 +12,7 @@ struct ContentView: View {
             VStack(spacing: 0) {
                 TopBar()
                 ZStack {
-                    WebStage(selected: model.currentSession)
+                    WebStage(sessions: model.liveSessions, selected: model.currentSession)
                     if let item = model.selectedItem, item.isNative {
                         NativePlaceholder(item: item, host: model.native)
                     } else if model.apps.isEmpty {
@@ -103,6 +103,10 @@ struct AppButton: View {
         Button { model.select(app.id) } label: {
             AppIcon(app: app, image: model.icons[app.id])
                 .frame(width: 30, height: 30)
+                .opacity(model.sleeping.contains(app.id) ? 0.45 : 1)
+                .overlay(alignment: .topTrailing) {
+                    if let badge = model.badges[app.id] { BadgeView(text: badge).offset(x: 7, y: -6) }
+                }
                 .padding(5)
                 .background(
                     RoundedRectangle(cornerRadius: 9)
@@ -111,13 +115,38 @@ struct AppButton: View {
                 .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .help(index < 9 ? "\(app.name)  ⌘\(index + 1)" : app.name)
+        .help(helpText)
         .contextMenu {
             Button("Yukarı taşı") { model.move(app.id, by: -1) }.disabled(index == 0)
             Button("Aşağı taşı") { model.move(app.id, by: 1) }.disabled(index == model.apps.count - 1)
+            if app.webURL != nil {
+                Divider()
+                Toggle("Her zaman açık tut", isOn: Binding(get: { app.isKeptAwake }, set: { model.setKeepAwake(app.id, $0) }))
+            }
             Divider()
             Button("Kaldır", role: .destructive) { model.remove(app.id) }
         }
+    }
+
+    private var helpText: String {
+        var text = index < 9 ? "\(app.name)  ⌘\(index + 1)" : app.name
+        if model.sleeping.contains(app.id) { text += " (uyuyor)" }
+        return text
+    }
+}
+
+struct BadgeView: View {
+    let text: String
+
+    var body: some View {
+        Text(text.count > 3 ? "•" : text)
+            .font(.system(size: 9, weight: .bold))
+            .monospacedDigit()
+            .foregroundStyle(.white)
+            .padding(.horizontal, 4)
+            .frame(minWidth: 16, minHeight: 16)
+            .background(Capsule().fill(.red))
+            .overlay(Capsule().strokeBorder(.white.opacity(0.6), lineWidth: 1))
     }
 }
 
@@ -177,6 +206,7 @@ struct NavBar: View {
 
 // Web views stay attached to the window even when hidden so background playback keeps running.
 struct WebStage: NSViewRepresentable {
+    let sessions: [WebSession]
     let selected: WebSession?
 
     func makeNSView(context: Context) -> NSView {
@@ -194,6 +224,13 @@ struct WebStage: NSViewRepresentable {
     func updateNSView(_ container: NSView, context: Context) {
         let view = selected?.webView
         context.coordinator.current = view
+        // Every live session sits in the window so pages kept awake keep running (title badges, notifications).
+        for session in sessions where session.webView.superview !== container && session !== selected {
+            session.webView.frame = container.bounds
+            session.webView.autoresizingMask = [.width, .height]
+            session.webView.isHidden = true
+            container.addSubview(session.webView, positioned: .below, relativeTo: nil)
+        }
         if let view {
             if view.superview !== container {
                 view.frame = container.bounds
