@@ -74,11 +74,58 @@ struct TopBar: View {
 
 struct Sidebar: View {
     @EnvironmentObject private var model: HubModel
+    @ViewState private var dragging: UUID?
+    @ViewState private var dragOffset: CGFloat = 0
+    @ViewState private var dragFrom: Int?
+    @ViewState private var dragTarget: Int?
+
+    // Icon (30) + padding (2 × 5) + stack spacing (10).
+    private static let slot: CGFloat = 50
+
+    // While dragging, the list itself doesn't change: the dragged icon follows the pointer and the icons between
+    // its old and new place slide by one slot. The order changes once, on release, so nothing jumps under the pointer.
+    private func shift(for index: Int) -> CGFloat {
+        guard let from = dragFrom, let to = dragTarget, dragging != nil else { return 0 }
+        if from < to, index > from, index <= to { return -Self.slot }
+        if to < from, index >= to, index < from { return Self.slot }
+        return 0
+    }
+
+    private func reorderGesture(for id: UUID) -> some Gesture {
+        DragGesture(minimumDistance: 6, coordinateSpace: .global)
+            .onChanged { value in
+                if dragging != id {
+                    dragging = id
+                    dragFrom = model.apps.firstIndex { $0.id == id }
+                }
+                guard let from = dragFrom else { return }
+                dragOffset = value.translation.height
+                let steps = Int((value.translation.height / Self.slot).rounded())
+                dragTarget = min(max(0, from + steps), model.apps.count - 1)
+            }
+            .onEnded { _ in
+                let target = dragTarget
+                withAnimation(.spring(duration: 0.3)) {
+                    if let target { model.move(id, to: target) }
+                    dragging = nil
+                    dragOffset = 0
+                    dragFrom = nil
+                    dragTarget = nil
+                }
+            }
+    }
 
     var body: some View {
         VStack(spacing: 10) {
             ForEach(Array(model.apps.enumerated()), id: \.element.id) { index, app in
                 AppButton(app: app, index: index)
+                    .offset(y: dragging == app.id ? dragOffset : shift(for: index))
+                    .animation(dragging == app.id ? nil : .spring(duration: 0.25), value: dragTarget)
+                    .scaleEffect(dragging == app.id ? 1.12 : 1)
+                    .shadow(color: .black.opacity(dragging == app.id ? 0.3 : 0), radius: 6, y: 3)
+                    .zIndex(dragging == app.id ? 1 : 0)
+                    // Takes precedence over the sidebar's window drag; a plain click (no movement) still reaches the button.
+                    .highPriorityGesture(reorderGesture(for: app.id))
             }
             Spacer()
             SidebarClock()
@@ -229,6 +276,7 @@ struct AppButton: View {
         .buttonStyle(.plain)
         .help(helpText)
         .contextMenu {
+            if app.webURL != nil { Button("Reload icon") { model.reloadIcon(app.id) } }
             Button("Move up") { model.move(app.id, by: -1) }.disabled(index == 0)
             Button("Move down") { model.move(app.id, by: 1) }.disabled(index == model.apps.count - 1)
             if app.webURL != nil {

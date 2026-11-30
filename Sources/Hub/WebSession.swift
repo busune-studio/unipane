@@ -297,8 +297,9 @@ final class WebSession: NSObject, ObservableObject {
         let script = """
         (() => {
           const pick = (sel) => { const l = document.querySelector(sel); return l ? l.href : null; };
-          return pick('link[rel="apple-touch-icon"]') || pick('link[rel~="icon"][sizes]') || pick('link[rel~="icon"]')
-            || (location.origin + '/favicon.ico');
+          // The apple-touch-icon and the manifest are static; rel=icon may carry an unread count (Gmail).
+          return pick('link[rel="apple-touch-icon"]') || pick('link[rel="apple-touch-icon-precomposed"]')
+            || ('https://www.google.com/s2/favicons?sz=128&domain=' + location.hostname);
         })()
         """
         webView.evaluateJavaScript(script) { [weak self] result, _ in

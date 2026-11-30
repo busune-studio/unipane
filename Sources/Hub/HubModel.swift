@@ -207,7 +207,8 @@ final class HubModel: ObservableObject {
         if let existing = sessions[item.id] { return existing }
         let id = item.id
         let session = WebSession(name: item.name, homeURL: item.webURL!,
-                                 onIcon: { [weak self] image in self?.setIcon(image, for: id) },
+                                 // A stored icon wins: some pages (Gmail) draw their unread count into the favicon.
+                                 onIcon: { [weak self] image in if self?.icons[id] == nil { self?.setIcon(image, for: id) } },
                                  onBadge: { [weak self] badge in self?.setBadge(badge, for: id) })
         session.onNotification = { [weak self] note in
             guard let self, let item = self.apps.first(where: { $0.id == id }) else { return }
@@ -382,6 +383,23 @@ final class HubModel: ObservableObject {
         try? FileManager.default.removeItem(at: Self.iconFile(id))
         apps.removeAll { $0.id == id }
         if selectedID == id, let first = apps.first { select(first.id) } else if apps.isEmpty { selectedID = nil }
+        save()
+    }
+
+    // Static icon from Google's favicon service, the same source the catalog uses.
+    func reloadIcon(_ id: UUID) {
+        guard let host = apps.first(where: { $0.id == id })?.webURL?.host,
+              let url = URL(string: "https://www.google.com/s2/favicons?sz=128&domain=\(host)") else { return }
+        Task {
+            guard let (data, _) = try? await URLSession.shared.data(from: url),
+                  let image = NSImage(data: data), image.isValid else { return }
+            setIcon(image, for: id)
+        }
+    }
+
+    func move(_ id: UUID, to index: Int) {
+        guard let from = apps.firstIndex(where: { $0.id == id }), apps.indices.contains(index), from != index else { return }
+        apps.move(fromOffsets: IndexSet(integer: from), toOffset: index > from ? index + 1 : index)
         save()
     }
 

@@ -82,6 +82,9 @@ open build/Hub.app
 - **Raf (Shelf):** Today panelinde notun üstünde. Dosyalar taşınmaz, yalnızca yolları `planner.json`'da tutulur (silinmiş olanlar açılışta düşer); web sayfasından sürüklenen resimler `shelf/` klasörüne PNG olarak yazılır. Raftan web servislerine ve Finder'a sürüklenebilir.
 - **Uyanık tut:** Alt çubukta; ekranın ve Mac'in uyumasını `ProcessInfo.beginActivity(.idleDisplaySleepDisabled, .idleSystemSleepDisabled)` ile engeller. Sağ tık: 30 dk / 1 sa / 2 sa / süresiz. Ayarlardaki "Keep the Mac awake whenever Hub is open" Hub açılırken süresiz açar (Caffeine yerine); Hub kapanınca etki biter.
 
+- **Simgeler:** Web servisi simgesi bir kez kaydedildiyse sayfa onu değiştiremez; Gmail gibi siteler okunmamış sayısını favicon'a çizdiği için o an alınan simge bozuk kalıyordu. Sayfadan simge alınırken sırası `apple-touch-icon` → Google favicon servisi (`s2/favicons?sz=128`); dinamik olabilen `rel=icon` kullanılmaz. Sağ tık → "Reload icon" simgeyi favicon servisinden yeniden indirir.
+- **Sıralama:** Kenar çubuğunda simgeye basılı tutup yukarı/aşağı sürükleyerek sıralanır (⌘1…9 sırayı izler). Sistem sürükle-bırakı (`onDrag`/`onDrop`) kenar çubuğunun pencere sürükleme hareketiyle çakıştığı için kullanılmıyor; simge üzerinde `highPriorityGesture(DragGesture)` var, hareketsiz tıklama düğmeye gider. Sürükleme sırasında liste değişmez (değişirse simge imlecin altından kayıp titriyordu): sürüklenen simge imleci izler, aradakiler bir slot kayar, sıra bırakınca tek seferde değişir. Hareket `.global` koordinatta ölçülür.
+
 ## Bilinen sınırlar ve sıradaki fikirler
 - Native pencere Hub taşınırken bir an geriden gelir; birden çok penceresi olan uygulamada yalnızca ana pencere hizalanır.
 - Hub dışına ⌘Tab ile geçince otomatik PiP yok (yalnızca Hub içi sekme geçişi).
