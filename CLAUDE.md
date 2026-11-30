@@ -38,7 +38,7 @@ flowchart TD
 | `HubModel.swift` | Uygulama listesi (`HubItem`: web veya native), seçim, `apps.json` kalıcılığı, simge önbelleği, okunmamış rozetleri, kullanılmayan web servislerini uyutma |
 | `WebSession.swift` | Her web uygulaması için bir `WKWebView`; Safari UA, popup pencereleri, PiP, başlıktan okunmamış sayısı |
 | `NativeAppHost.swift` | Native uygulamayı açar, penceresini içerik alanına AX API ile yerleştirir, gizler, odağı yönetir |
-| `Music.swift` | Spotify / Apple Music (osascript) ve Hub içindeki web oynatıcıların durumu ve kontrolü, alt çubuk |
+| `Music.swift` | Spotify / Apple Music (osascript) ve Hub içindeki Spotify / Apple Music web oynatıcılarının durumu ve kontrolü, alt çubuk |
 | `Catalog.swift` | Hazır web servisleri kataloğu ve seçme ekranı |
 | `Views.swift` | Ana pencere, kenar çubuğu, üst şerit, ekleme ekranı, Mac uygulama seçici |
 | `SettingsView.swift` | Ayarlar penceresi, `SettingsKey` (UserDefaults anahtarları) |
@@ -54,7 +54,7 @@ Veri: `~/Library/Application Support/Hub/apps.json` ve `icons/`. Ayarlar: `UserD
 - **Native uygulamalar gerçekten gömülemez.** macOS başka uygulamanın penceresini içine almaya izin vermiyor; pencere içerik alanının üstüne AX API ile konumlanıyor. Erişilebilirlik izni gerekir. Pencere masaüstleri (Spaces) arasında taşınamaz. Gizleme AX `kAXHiddenAttribute` ile yapılır: Safari `NSRunningApplication.hide()` komutunu yok sayıyor, Teams ise gizlendikten sonra geri gelebildiği için yarım saniye sonra tekrar kontrol edilir.
 - **macOS tam ekranı kapalı.** Tam ekran Hub'ı ayrı Space'e taşıyor, native pencereler gelemiyor. Yeşil düğme / ⌃⌘F aynı masaüstünde `visibleFrame`'i dolduruyor.
 - **Odak:** Hub'daki bir tıklamadan (müzik çubuğu, üst şerit) sonra seçili native uygulama 0,2 sn sonra tekrar öne getirilir; sheet açıksa veya ayarlar penceresi öndeyse getirilmez.
-- **Müzik:** MediaRemote özel çerçevesi yeni macOS'ta kısıtlı; bu yüzden Spotify ve Apple Music'e osascript ile soruluyor. Uygulama açık değilse dokunulmaz (açılmaz). Hub içindeki web oynatıcılar (Spotify web, YouTube) `navigator.mediaSession` ile okunur; Spotify web ses öğesini DOM dışında tuttuğu için süre ve düğmeler `data-testid` işaretlerinden alınır, çubuktan ileri sarma ve ses ayarı orada çalışmaz.
+- **Müzik:** MediaRemote özel çerçevesi yeni macOS'ta kısıtlı; bu yüzden Spotify ve Apple Music'e osascript ile soruluyor. Uygulama açık değilse dokunulmaz (açılmaz). Hub içindeki web oynatıcılardan yalnızca Spotify web ve Apple Music web (`open.spotify.com`, `music.apple.com`) çubuğa gelir; YouTube gibi video siteleri gelmez (onlar PiP ile). Bunlar `navigator.mediaSession` ile okunur; Spotify web ses öğesini DOM dışında tuttuğu için süre ve düğmeler `data-testid` işaretlerinden alınır, çubuktan ileri sarma ve ses ayarı orada çalışmaz. Spotify'daki tek `<video>` döngüdeki Canvas klibidir; süre ondan okunmaz. Çubuk: süre yoklamalar arasında tahminle akar (tam saniye sapmaları yutulur), kapak renginden parıltı, karışık/tekrar/beğen düğmeleri yalnızca oynatıcı o bilgiyi verdiğinde görünür (Spotify uygulamasında AppleScript'te beğeni yok; Spotify web'de beğeni yalnızca eklenir, çünkü beğenilmiş şarkının düğmesi çalma listesi menüsünü açıyor).
 
 ## Derleme ve imzalama
 ```bash

@@ -21,6 +21,7 @@ enum WebEngine {
         if config.preferences.responds(to: NSSelectorFromString("_setAllowsPictureInPictureMediaPlayback:")) {
             config.preferences.setValue(true, forKey: "allowsPictureInPictureMediaPlayback")
         }
+        config.userContentController.addUserScript(WKUserScript(source: WebSession.mediaTracker, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         return config
     }
 
@@ -97,13 +98,35 @@ final class WebSession: NSObject, ObservableObject {
     func togglePictureInPicture() { pictureInPicture(.toggle) }
 
     // Spotify's web player keeps its audio element outside the DOM, so time and buttons come from its data-testid markup.
+    // Spotify plays through a media element it never attaches to the DOM; remember every element that plays so it can be found.
+    nonisolated static let mediaTracker = """
+    (() => {
+      const seen = new Set();
+      const play = HTMLMediaElement.prototype.play;
+      HTMLMediaElement.prototype.play = function (...args) { seen.add(this); return play.apply(this, args); };
+      Object.defineProperty(window, '__hubMedia', { value: () => [...seen] });
+    })();
+    """
+
     private static let mediaPrelude = """
-    const media = [...document.querySelectorAll('audio, video')];
+    // Spotify keeps its audio outside the DOM; the only <video> there is the looping Canvas clip, so its clock is wrong.
+    const spotify = !!document.querySelector('[data-testid="playback-position"]');
+    const media = spotify ? [] : [...document.querySelectorAll('audio, video')];
     const el = media.find(m => !m.paused && !m.ended) ?? media.find(m => m.currentTime > 0 && isFinite(m.duration)) ?? null;
     const clock = (id) => {
       const text = document.querySelector(`[data-testid="${id}"]`)?.textContent?.trim();
       return text ? text.split(':').reduce((total, part) => total * 60 + Number(part), 0) : null;
     };
+    const hidden = spotify ? (window.__hubMedia?.() ?? []).filter(m => !m.isConnected) : [];
+    const hiddenPlaying = hidden.some(m => !m.paused && !m.ended);
+    // Fallback when the hidden element isn't found: the on-screen clock moved within the last few seconds.
+    const shown = clock('playback-position');
+    if (window.__hubClockAt === undefined) { window.__hubClockPos = shown; window.__hubClockAt = 0; }
+    if (shown !== window.__hubClockPos) { window.__hubClockPos = shown; window.__hubClockAt = Date.now(); }
+    const ticking = spotify && Date.now() - window.__hubClockAt < 2500;
+    const testid = (id) => document.querySelector(`[data-testid="${id}"]`);
+    const checked = (button) => button ? button.getAttribute('aria-checked') : null;
+    const likeButton = () => document.querySelector('[data-testid="now-playing-widget"] [data-testid="add-button"]');
     const click = (selectors) => {
       for (const selector of selectors) {
         const button = document.querySelector(selector);
@@ -123,9 +146,12 @@ final class WebSession: NSObject, ObservableObject {
           title: meta.title, artist: meta.artist ?? '', artwork: art?.src ?? '',
           position: el ? el.currentTime : (clock('playback-position') ?? 0),
           duration: el && isFinite(el.duration) ? el.duration : (clock('playback-duration') ?? 0),
-          playing: session.playbackState === 'playing' || (el ? !el.paused : false),
+          playing: session.playbackState === 'playing' || (el ? !el.paused : false) || hiddenPlaying || ticking,
           volume: el ? Math.round(el.volume * 100) : 100,
           adjustable: !!el,
+          shuffle: checked(testid('control-button-shuffle')),
+          repeat: checked(testid('control-button-repeat')),
+          liked: checked(likeButton()),
         };
         """
         guard let result = try? await webView.callAsyncJavaScript(js, arguments: [:], in: nil, contentWorld: .page),
@@ -140,13 +166,16 @@ final class WebSession: NSObject, ObservableObject {
             position: number("position"),
             isPlaying: info["playing"] as? Bool ?? false,
             volume: number("volume"),
-            canAdjust: info["adjustable"] as? Bool ?? false
+            canAdjust: info["adjustable"] as? Bool ?? false,
+            shuffle: (info["shuffle"] as? String).map { $0 == "true" },
+            repeatMode: (info["repeat"] as? String).map { $0 == "mixed" ? .one : $0 == "true" ? .all : .off },
+            liked: (info["liked"] as? String).map { $0 == "true" }
         )
     }
 
     func isPlayingMedia() async -> Bool {
         let js = Self.mediaPrelude + """
-        return !!document.pictureInPictureElement || navigator.mediaSession?.playbackState === 'playing' || (el ? !el.paused : false);
+        return !!document.pictureInPictureElement || navigator.mediaSession?.playbackState === 'playing' || (el ? !el.paused : false) || hiddenPlaying || ticking;
         """
         let result = try? await webView.callAsyncJavaScript(js, arguments: [:], in: nil, contentWorld: .page)
         return result as? Bool ?? false
@@ -159,16 +188,23 @@ final class WebSession: NSObject, ObservableObject {
         case .previous: ("previous", 0)
         case .seek(let seconds): ("seek", seconds)
         case .volume(let level): ("volume", level)
+        case .setShuffle: ("shuffle", 0)
+        case .setRepeat: ("repeat", 0)
+        case .setLiked(let on): ("like", on ? 1 : 0)
         }
         let js = Self.mediaPrelude + """
         switch (action) {
           case 'playpause':
             if (!click(['[data-testid="control-button-playpause"]']) && el) { el.paused ? el.play() : el.pause(); }
             break;
-          case 'next': click(['[data-testid="control-button-skip-forward"]', '.ytp-next-button']); break;
-          case 'previous': click(['[data-testid="control-button-skip-back"]', '.ytp-prev-button']); break;
+          case 'next': click(['[data-testid="control-button-skip-forward"]']); break;
+          case 'previous': click(['[data-testid="control-button-skip-back"]']); break;
           case 'seek': if (el) el.currentTime = value; break;
           case 'volume': if (el) el.volume = value / 100; break;
+          case 'shuffle': testid('control-button-shuffle')?.click(); break;
+          case 'repeat': testid('control-button-repeat')?.click(); break;
+          // Clicking a liked track's button opens Spotify's playlist menu instead of unliking, so only like.
+          case 'like': if (value && checked(likeButton()) === 'false') likeButton().click(); break;
         }
         return true;
         """

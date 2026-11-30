@@ -81,7 +81,10 @@ final class HubModel: ObservableObject {
         if let first = apps.first, first.webURL != nil { _ = session(for: first) }
         music.webPlayers = { [weak self] in
             guard let self else { return [] }
-            return self.apps.compactMap { item in self.sessions[item.id].map { (item.id, item.name, $0) } }
+            return self.apps.compactMap { item in
+                guard Self.isMusicService(item.webURL) else { return nil }
+                return self.sessions[item.id].map { (item.id, item.name, $0) }
+            }
         }
         if let first = apps.first, first.isNative { native.show(first) }
         for item in apps where item.webURL != nil && item.isKeptAwake { _ = session(for: item) }
@@ -89,6 +92,12 @@ final class HubModel: ObservableObject {
             MainActor.assumeIsolated { self?.maintain() }
         }
         maintain()
+    }
+
+    // The music bar is for music only; video sites like YouTube are handled by PiP instead.
+    static func isMusicService(_ url: URL?) -> Bool {
+        guard let host = url?.host?.lowercased() else { return false }
+        return ["open.spotify.com", "music.apple.com"].contains { host == $0 || host.hasSuffix("." + $0) }
     }
 
     var liveSessions: [WebSession] { apps.compactMap { sessions[$0.id] } }
