@@ -74,7 +74,7 @@ struct Sidebar: View {
             }
             .buttonStyle(.plain)
             .foregroundStyle(.secondary)
-            .help("Ayarlar (⌘,)")
+            .help("Settings (⌘,)")
             Button { model.showingAddSheet = true } label: {
                 Image(systemName: "plus")
                     .font(.system(size: 14, weight: .medium))
@@ -83,7 +83,7 @@ struct Sidebar: View {
             }
             .buttonStyle(.plain)
             .foregroundStyle(.secondary)
-            .help("Uygulama ekle (⇧⌘N)")
+            .help("Add app (⇧⌘N)")
         }
         .padding(.top, 44)
         .padding(.bottom, 14)
@@ -117,20 +117,21 @@ struct AppButton: View {
         .buttonStyle(.plain)
         .help(helpText)
         .contextMenu {
-            Button("Yukarı taşı") { model.move(app.id, by: -1) }.disabled(index == 0)
-            Button("Aşağı taşı") { model.move(app.id, by: 1) }.disabled(index == model.apps.count - 1)
+            Button("Move up") { model.move(app.id, by: -1) }.disabled(index == 0)
+            Button("Move down") { model.move(app.id, by: 1) }.disabled(index == model.apps.count - 1)
             if app.webURL != nil {
                 Divider()
-                Toggle("Her zaman açık tut", isOn: Binding(get: { app.isKeptAwake }, set: { model.setKeepAwake(app.id, $0) }))
+                Toggle("Keep always on", isOn: Binding(get: { app.isKeptAwake }, set: { model.setKeepAwake(app.id, $0) }))
+                Toggle("Notifications", isOn: Binding(get: { app.notificationsOn }, set: { model.setNotifications(app.id, $0) }))
             }
             Divider()
-            Button("Kaldır", role: .destructive) { model.remove(app.id) }
+            Button("Remove", role: .destructive) { model.remove(app.id) }
         }
     }
 
     private var helpText: String {
         var text = index < 9 ? "\(app.name)  ⌘\(index + 1)" : app.name
-        if model.sleeping.contains(app.id) { text += " (uyuyor)" }
+        if model.sleeping.contains(app.id) { text += " (asleep)" }
         return text
     }
 }
@@ -171,9 +172,9 @@ struct NavBar: View {
 
     var body: some View {
         HStack(spacing: 4) {
-            navButton("chevron.left", "Geri (⌘[)", enabled: session.canGoBack) { session.webView.goBack() }
-            navButton("chevron.right", "İleri (⌘])", enabled: session.canGoForward) { session.webView.goForward() }
-            navButton(session.isLoading ? "xmark" : "arrow.clockwise", "Yenile (⌘R)", enabled: true) {
+            navButton("chevron.left", "Back (⌘[)", enabled: session.canGoBack) { session.webView.goBack() }
+            navButton("chevron.right", "Forward (⌘])", enabled: session.canGoForward) { session.webView.goForward() }
+            navButton(session.isLoading ? "xmark" : "arrow.clockwise", "Reload (⌘R)", enabled: true) {
                 if session.isLoading { session.webView.stopLoading() } else { session.webView.reload() }
             }
             Text(session.title.isEmpty ? session.name : session.title)
@@ -185,8 +186,8 @@ struct NavBar: View {
                 .foregroundStyle(.tertiary)
                 .lineLimit(1)
             Spacer()
-            navButton("pip.enter", "Resim içinde resim (⌃⌘P)", enabled: true) { session.togglePictureInPicture() }
-            navButton("arrow.up.right.square", "Tarayıcıda aç (⇧⌘O)", enabled: session.url != nil) { session.openExternally() }
+            navButton("pip.enter", "Picture in Picture (⌃⌘P)", enabled: true) { session.togglePictureInPicture() }
+            navButton("arrow.up.right.square", "Open in browser (⇧⌘O)", enabled: session.url != nil) { session.openExternally() }
         }
     }
 
@@ -305,14 +306,14 @@ struct NativePlaceholder: View {
             AppIcon(app: item, image: model.icons[item.id]).frame(width: 64, height: 64)
             Text(item.name).font(.title3.weight(.semibold))
             if !host.isTrusted {
-                Text("Pencereyi buraya yerleştirmek için Hub'a Erişilebilirlik izni ver.")
+                Text("Grant Hub Accessibility access to place the window here.")
                     .foregroundStyle(.secondary)
-                Button("İzin ver") { host.requestTrust() }
+                Button("Grant access") { host.requestTrust() }
                     .buttonStyle(.borderedProminent)
             } else if let error = host.lastError {
                 Text(error).foregroundStyle(.secondary)
             } else {
-                Button("Öne getir") { model.select(item.id) }
+                Button("Bring to front") { model.select(item.id) }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -325,8 +326,8 @@ struct EmptyState: View {
 
     var body: some View {
         VStack(spacing: 12) {
-            Text("Henüz uygulama yok").font(.title3)
-            Button("Uygulama ekle") { model.showingAddSheet = true }
+            Text("No apps yet").font(.title3)
+            Button("Add app") { model.showingAddSheet = true }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color(nsColor: .windowBackgroundColor))
@@ -334,7 +335,7 @@ struct EmptyState: View {
 }
 
 struct AddAppSheet: View {
-    enum Mode: String, CaseIterable { case services = "Web servisleri", mac = "Mac uygulamaları", custom = "Özel adres" }
+    enum Mode: String, CaseIterable { case services = "Web services", mac = "Mac apps", custom = "Custom address" }
 
     @EnvironmentObject private var model: HubModel
     @Environment(\.dismiss) private var dismiss
@@ -358,7 +359,7 @@ struct AddAppSheet: View {
             Divider()
             HStack {
                 Spacer()
-                Button("Kapat") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Close") { dismiss() }.keyboardShortcut(.cancelAction)
             }
             .padding(12)
         }
@@ -417,8 +418,8 @@ struct MacAppPicker: View {
     var body: some View {
         VStack(spacing: 8) {
             HStack {
-                TextField("Ara", text: $query).textFieldStyle(.roundedBorder)
-                Button("Diğer…", action: chooseFile)
+                TextField("Search", text: $query).textFieldStyle(.roundedBorder)
+                Button("Other…", action: chooseFile)
             }
             .padding(.horizontal, 16)
 
@@ -429,9 +430,9 @@ struct MacAppPicker: View {
                     Text(app.name)
                     Spacer()
                     if added.contains(app.bundleID) {
-                        Text("Ekli").foregroundStyle(.tertiary)
+                        Text("Added").foregroundStyle(.tertiary)
                     } else {
-                        Button("Ekle") { pick(app) }
+                        Button("Add") { pick(app) }
                     }
                 }
                 .padding(.vertical, 2)
@@ -472,11 +473,11 @@ struct WebAppForm: View {
 
     var body: some View {
         Form {
-            TextField("Adres", text: $address, prompt: Text("youtube.com"))
-            TextField("Ad", text: $name, prompt: Text(fallbackName.isEmpty ? "YouTube" : fallbackName))
+            TextField("Address", text: $address, prompt: Text("youtube.com"))
+            TextField("Name", text: $name, prompt: Text(fallbackName.isEmpty ? "YouTube" : fallbackName))
             HStack {
                 Spacer()
-                Button("Ekle") {
+                Button("Add") {
                     guard let url else { return }
                     onAdd(HubItem(name: name.isEmpty ? fallbackName : name, kind: .web(url: url)))
                 }

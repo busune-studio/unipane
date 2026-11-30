@@ -29,9 +29,9 @@ enum RepeatMode: String {
     var symbol: String { self == .one ? "repeat.1" : "repeat" }
     var help: String {
         switch self {
-        case .off: "Tekrar kapalı"
-        case .all: "Tümünü tekrarla"
-        case .one: "Bu şarkıyı tekrarla"
+        case .off: "Repeat off"
+        case .all: "Repeat all"
+        case .one: "Repeat this song"
         }
     }
 }
@@ -374,7 +374,7 @@ struct MusicBar: View {
                         .scaleEffect(now.isPlaying ? 1 : 0.9)
                 }
                 .buttonStyle(.plain)
-                .help("\(now.source.displayName) uygulamasını aç")
+                .help("Open \(now.source.displayName)")
 
                 Equalizer(isPlaying: now.isPlaying)
 
@@ -394,17 +394,17 @@ struct MusicBar: View {
                     let webLiked = liked && now.source.isWeb
                     BarButton(symbol: liked ? "heart.fill" : "heart", active: liked) { music.toggleLike() }
                         .disabled(webLiked)
-                        .help(webLiked ? "Beğenilenlerde" : liked ? "Beğeniyi kaldır" : "Beğen")
+                        .help(webLiked ? "In Liked Songs" : liked ? "Remove like" : "Like")
                 }
 
                 HStack(spacing: 2) {
                     if let shuffle = now.shuffle {
                         BarButton(symbol: "shuffle", size: 11, active: shuffle) { music.toggleShuffle() }
-                            .help(shuffle ? "Karışık çalma açık" : "Karışık çalma kapalı")
+                            .help(shuffle ? "Shuffle on" : "Shuffle off")
                     }
-                    BarButton(symbol: "backward.fill") { music.previous() }.help("Önceki")
+                    BarButton(symbol: "backward.fill") { music.previous() }.help("Previous")
                     PlayButton(isPlaying: now.isPlaying) { music.playPause() }
-                    BarButton(symbol: "forward.fill") { music.next() }.help("Sonraki")
+                    BarButton(symbol: "forward.fill") { music.next() }.help("Next")
                     if let mode = now.repeatMode {
                         BarButton(symbol: mode.symbol, size: 11, active: mode != .off) { music.cycleRepeat() }
                             .help(mode.help)
@@ -417,7 +417,7 @@ struct MusicBar: View {
                 HStack(spacing: 4) {
                     BarButton(symbol: now.volume > 0 ? "speaker.wave.3.fill" : "speaker.slash.fill",
                               size: 11, variable: now.volume / 100) { music.toggleMute() }
-                        .help(now.volume > 0 ? "Sessize al" : "Sesi aç")
+                        .help(now.volume > 0 ? "Mute" : "Unmute")
                     Slider(value: Binding(get: { now.volume }, set: { music.setVolume($0) }), in: 0...100)
                         .controlSize(.mini)
                         .frame(width: 80)
@@ -493,7 +493,7 @@ private struct PlayButton: View {
                 .contentShape(.circle)
         }
         .buttonStyle(HoverButtonStyle(highlight: false))
-        .help(isPlaying ? "Duraklat" : "Çal")
+        .help(isPlaying ? "Pause" : "Play")
     }
 }
 

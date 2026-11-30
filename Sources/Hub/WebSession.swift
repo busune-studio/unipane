@@ -48,6 +48,7 @@ final class WebSession: NSObject, ObservableObject {
     private let onIcon: (NSImage) -> Void
     private let onBadge: (String?) -> Void
     private var iconFetched = false
+    var onNotification: ((WebNotification) -> Void)?
 
     init(name: String, homeURL: URL, onIcon: @escaping (NSImage) -> Void, onBadge: @escaping (String?) -> Void) {
         self.name = name
@@ -56,6 +57,14 @@ final class WebSession: NSObject, ObservableObject {
         self.onBadge = onBadge
         webView = WKWebView(frame: .zero, configuration: WebEngine.makeConfiguration())
         super.init()
+        let controller = webView.configuration.userContentController
+        controller.add(ScriptMessageProxy { [weak self] body in
+            MainActor.assumeIsolated {
+                guard let note = WebNotificationBridge.parse(body) else { return }
+                self?.onNotification?(note)
+            }
+        }, name: WebNotificationBridge.handlerName)
+        controller.addUserScript(WKUserScript(source: WebNotificationBridge.script, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         webView.navigationDelegate = self
         webView.uiDelegate = self
         webView.allowsBackForwardNavigationGestures = true
@@ -263,7 +272,12 @@ final class WebSession: NSObject, ObservableObject {
         if let url = webView.url { NSWorkspace.shared.open(url) }
     }
 
+    func notificationClicked(_ jsID: Int) {
+        webView.callAsyncJavaScript("window.__hubNotificationClick?.(id)", arguments: ["id": jsID], in: nil, in: .page)
+    }
+
     func tearDown() {
+        webView.configuration.userContentController.removeScriptMessageHandler(forName: WebNotificationBridge.handlerName)
         observations.removeAll()
         popups.forEach { $0.close() }
         webView.stopLoading()
@@ -341,8 +355,8 @@ extension WebSession: WKUIDelegate {
         let alert = NSAlert()
         alert.messageText = frame.request.url?.host ?? name
         alert.informativeText = message
-        alert.addButton(withTitle: "Tamam")
-        alert.addButton(withTitle: "Vazgeç")
+        alert.addButton(withTitle: "OK")
+        alert.addButton(withTitle: "Cancel")
         completionHandler(alert.runModal() == .alertFirstButtonReturn)
     }
 

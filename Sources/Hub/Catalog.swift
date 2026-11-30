@@ -14,7 +14,7 @@ struct CatalogService: Identifiable, Hashable {
         self.category = category
     }
 
-    static let categories = ["Video", "Müzik", "İletişim", "Üretkenlik", "Yapay zekâ", "Sosyal"]
+    static let categories = ["Video", "Music", "Communication", "Productivity", "AI", "Social"]
 
     static let all: [CatalogService] = [
         .init("YouTube", "https://www.youtube.com", "Video"),
@@ -27,34 +27,34 @@ struct CatalogService: Identifiable, Hashable {
         .init("Exxen", "https://www.exxen.com", "Video"),
         .init("puhutv", "https://puhutv.com", "Video"),
         .init("tabii", "https://www.tabii.com", "Video"),
-        .init("Spotify", "https://open.spotify.com", "Müzik"),
-        .init("YouTube Music", "https://music.youtube.com", "Müzik"),
-        .init("Apple Music", "https://music.apple.com", "Müzik"),
-        .init("SoundCloud", "https://soundcloud.com", "Müzik"),
-        .init("Gmail", "https://mail.google.com", "İletişim"),
-        .init("Outlook", "https://outlook.office.com/mail", "İletişim"),
-        .init("Microsoft Teams", "https://teams.microsoft.com", "İletişim"),
-        .init("Slack", "https://app.slack.com/client", "İletişim"),
-        .init("WhatsApp", "https://web.whatsapp.com", "İletişim"),
-        .init("Telegram", "https://web.telegram.org", "İletişim"),
-        .init("Discord", "https://discord.com/app", "İletişim"),
-        .init("Google Meet", "https://meet.google.com", "İletişim"),
-        .init("Google Takvim", "https://calendar.google.com", "Üretkenlik"),
-        .init("Google Drive", "https://drive.google.com", "Üretkenlik"),
-        .init("Google Docs", "https://docs.google.com", "Üretkenlik"),
-        .init("Notion", "https://www.notion.so", "Üretkenlik"),
-        .init("Figma", "https://www.figma.com", "Üretkenlik"),
-        .init("GitHub", "https://github.com", "Üretkenlik"),
-        .init("Linear", "https://linear.app", "Üretkenlik"),
-        .init("Trello", "https://trello.com", "Üretkenlik"),
-        .init("ChatGPT", "https://chatgpt.com", "Yapay zekâ"),
-        .init("Claude", "https://claude.ai", "Yapay zekâ"),
-        .init("Gemini", "https://gemini.google.com", "Yapay zekâ"),
-        .init("Perplexity", "https://www.perplexity.ai", "Yapay zekâ"),
-        .init("X", "https://x.com", "Sosyal"),
-        .init("Instagram", "https://www.instagram.com", "Sosyal"),
-        .init("LinkedIn", "https://www.linkedin.com", "Sosyal"),
-        .init("Reddit", "https://www.reddit.com", "Sosyal"),
+        .init("Spotify", "https://open.spotify.com", "Music"),
+        .init("YouTube Music", "https://music.youtube.com", "Music"),
+        .init("Apple Music", "https://music.apple.com", "Music"),
+        .init("SoundCloud", "https://soundcloud.com", "Music"),
+        .init("Gmail", "https://mail.google.com", "Communication"),
+        .init("Outlook", "https://outlook.office.com/mail", "Communication"),
+        .init("Microsoft Teams", "https://teams.microsoft.com", "Communication"),
+        .init("Slack", "https://app.slack.com/client", "Communication"),
+        .init("WhatsApp", "https://web.whatsapp.com", "Communication"),
+        .init("Telegram", "https://web.telegram.org", "Communication"),
+        .init("Discord", "https://discord.com/app", "Communication"),
+        .init("Google Meet", "https://meet.google.com", "Communication"),
+        .init("Google Calendar", "https://calendar.google.com", "Productivity"),
+        .init("Google Drive", "https://drive.google.com", "Productivity"),
+        .init("Google Docs", "https://docs.google.com", "Productivity"),
+        .init("Notion", "https://www.notion.so", "Productivity"),
+        .init("Figma", "https://www.figma.com", "Productivity"),
+        .init("GitHub", "https://github.com", "Productivity"),
+        .init("Linear", "https://linear.app", "Productivity"),
+        .init("Trello", "https://trello.com", "Productivity"),
+        .init("ChatGPT", "https://chatgpt.com", "AI"),
+        .init("Claude", "https://claude.ai", "AI"),
+        .init("Gemini", "https://gemini.google.com", "AI"),
+        .init("Perplexity", "https://www.perplexity.ai", "AI"),
+        .init("X", "https://x.com", "Social"),
+        .init("Instagram", "https://www.instagram.com", "Social"),
+        .init("LinkedIn", "https://www.linkedin.com", "Social"),
+        .init("Reddit", "https://www.reddit.com", "Social"),
     ]
 }
 
@@ -75,7 +75,7 @@ struct WebServicePicker: View {
 
     var body: some View {
         VStack(spacing: 8) {
-            TextField("Ara", text: $query)
+            TextField("Search", text: $query)
                 .textFieldStyle(.roundedBorder)
                 .padding(.horizontal, 16)
             ScrollView {
@@ -129,6 +129,6 @@ private struct ServiceTile: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .help(added ? "\(service.name) zaten ekli; tekrar eklenebilir" : service.url.absoluteString)
+        .help(added ? "\(service.name) is already added; you can add it again" : service.url.absoluteString)
     }
 }

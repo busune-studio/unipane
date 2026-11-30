@@ -67,7 +67,7 @@ final class NativeAppHost: ObservableObject {
         lastError = nil
         Task {
             guard let app = await launch(bundleID: bundleID, path: path) else {
-                lastError = "\(item.name) açılamadı."
+                lastError = "Couldn't open \(item.name)."
                 return
             }
             guard active?.id == item.id else { return }

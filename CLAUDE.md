@@ -8,7 +8,7 @@ Necdet'in kişisel macOS uygulaması: iş günü boyunca kullandığı az sayıd
 
 ## Kod kuralları
 - Kod yorumları **İngilizce** ve **yalnızca gerektiğinde** (kodun kendisinin anlatamadığı "neden"). Türkçe yorum, bölüm başlığı (`// MARK:`), anlatıcı yorum yok.
-- Arayüz metinleri Türkçe.
+- Arayüz metinleri **İngilizce** (menüler, ayarlar, ipuçları, katalog, izin açıklamaları). Sohbet Türkçe kalır.
 - Swift 6 araç zinciri, dil modu Swift 5 (`Package.swift`). Minimum macOS 15.
 - Xcode projesi yok; SwiftPM + `scripts/build-app.sh`. Proje yalnızca Command Line Tools ile de derlenebilmeli.
 - **`@State` kullanma, `@ViewState` kullan.** Yeni SDK'larda `@State` bir makro ve eklentisi yalnızca Xcode'da var; Command Line Tools ile derleme kırılıyor. Aynı nedenle diğer SwiftUI makrolarından (`@Entry`, `@Animatable`, `#Preview`) kaçın. Kontrol: `DEVELOPER_DIR=/Library/Developer/CommandLineTools swift build -c release`.
@@ -43,6 +43,8 @@ flowchart TD
 | `Views.swift` | Ana pencere, kenar çubuğu, üst şerit, ekleme ekranı, Mac uygulama seçici |
 | `SettingsView.swift` | Ayarlar penceresi, `SettingsKey` (UserDefaults anahtarları) |
 | `WindowFill.swift` | Yeşil düğme: macOS tam ekranı yerine aynı masaüstünde ekranı doldurma |
+| `Shortcuts.swift` | Sistem geneli kısayollar (Carbon `RegisterEventHotKey`) ve ⌥Tab geçiş paneli |
+| `Notifications.swift` | Web bildirimlerini macOS bildirimine çeviren köprü (`Notification` yerine geçen betik + `UNUserNotificationCenter`) |
 
 Veri: `~/Library/Application Support/Hub/apps.json` ve `icons/`. Ayarlar: `UserDefaults` (`studio.busune.hub`). Web oturumları: `WKWebsiteDataStore.default()` (tüm web uygulamaları tek profil paylaşır; bir Google girişi hepsinde geçerli).
 
@@ -67,10 +69,13 @@ open build/Hub.app
 - Çalışan Hub'ı yeniden başlatmak: `pkill -f "Hub.app/Contents/MacOS/Hub"; open build/Hub.app`.
 - `log` zsh'ta başka bir şeye bağlı olabilir; sistem logu için `/usr/bin/log show --predicate 'process == "Hub"'`.
 
+- **Kısayollar:** Gerçek ⌘Tab sistemin; Hub'ınki ⌥Tab (⌘Tab gibi: ⌥ basılıyken Tab/⇧Tab, bırakınca geçer, ⌥Esc vazgeçer) ve ⌥⌘1…9. Carbon hot key'leri native uygulama öndeyken de çalışır ve ek izin istemez; ⌥'nin bırakılması `NSEvent.modifierFlags` 60 Hz yoklanarak anlaşılır. Ayarlardan kapatılabilir.
+- **Bildirimler:** Gömülü WebKit'te `Notification` çalışmıyor; her sayfaya belge başında bir betik `window.Notification`, `ServiceWorkerRegistration.showNotification` ve izin sorgusunu "granted" olarak değiştirip `hubNotification` mesajıyla Hub'a iletir. Hub `UNUserNotificationCenter` ile gösterir (servis simgesi ek olarak), tıklanınca servisi öne alır ve sayfanın `onclick`'ini çağırır. Servis o an öndeyse bildirim gösterilmez. Service worker'ın kendi içinden gönderdiği bildirimler yakalanamaz.
+
 ## Bilinen sınırlar ve sıradaki fikirler
 - Native pencere Hub taşınırken bir an geriden gelir; birden çok penceresi olan uygulamada yalnızca ana pencere hizalanır.
 - Hub dışına ⌘Tab ile geçince otomatik PiP yok (yalnızca Hub içi sekme geçişi).
 - Rozetler: web servislerinde başlığın başındaki sayı ("(3) WhatsApp"); sayıyı başa koymayan servislerde (Gmail) rozet çıkmaz. Mac uygulamalarında Dock'taki rozet AX ile okunur.
-- Uyutma yalnızca web servislerine uygulanır; "Her zaman açık tut" işaretli servisler Hub açılırken yüklenir ve hiç uyumaz. Müzik çalan veya PiP'teki sayfa uyumaz.
-- Fikirler: her yerden çalışan hızlı geçiş kısayolları, Hub dışına çıkınca otomatik PiP, yan yana görünüm, pano geçmişi, komut paleti (⌘K).
+- Uyutma yalnızca web servislerine uygulanır; "Keep always on" işaretli servisler Hub açılırken yüklenir ve hiç uyumaz. Müzik çalan veya PiP'teki sayfa uyumaz.
+- Fikirler: Hub dışına çıkınca otomatik PiP, macOS tam ekranında native pencerelerin de gelmesi (elzem değil). Yan yana görünüm bekleyebilir. Komut paleti ve pano geçmişi istenmiyor (pano için Raycast kullanılıyor).
 - Toplantı şeridi bekletiliyor: Mac Takvim'inde iş hesabı yok, yeni Outlook AppleScript desteklemiyor. Aday kaynak: Outlook web'in takvim yayınlama (ICS) linki, ayarlarda isteğe bağlı.

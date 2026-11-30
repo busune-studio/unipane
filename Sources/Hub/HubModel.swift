@@ -11,6 +11,7 @@ struct HubItem: Identifiable, Codable, Hashable {
     var name: String
     var kind: Kind
     var keepAwake: Bool?
+    var notify: Bool?
 
     init(id: UUID = UUID(), name: String, kind: Kind) {
         self.id = id
@@ -29,6 +30,7 @@ struct HubItem: Identifiable, Codable, Hashable {
     }
 
     var isKeptAwake: Bool { keepAwake ?? false }
+    var notificationsOn: Bool { notify ?? true }
 }
 
 private struct LegacyWebItem: Decodable {
@@ -48,6 +50,9 @@ final class HubModel: ObservableObject {
 
     let native = NativeAppHost()
     let music = MusicController()
+    let notifier = Notifier()
+    lazy var switcher = AppSwitcher(model: self)
+    private var recent: [UUID] = []
     @Published private(set) var sessions: [UUID: WebSession] = [:]
     private var lastUsed: [UUID: Date] = [:]
     private var maintenanceTimer: Timer?
@@ -78,6 +83,9 @@ final class HubModel: ObservableObject {
             }
         }
         selectedID = apps.first?.id
+        recent = apps.first.map { [$0.id] } ?? []
+        notifier.model = self
+        switcher.applySettings()
         if let first = apps.first, first.webURL != nil { _ = session(for: first) }
         music.webPlayers = { [weak self] in
             guard let self else { return [] }
@@ -172,6 +180,10 @@ final class HubModel: ObservableObject {
         let session = WebSession(name: item.name, homeURL: item.webURL!,
                                  onIcon: { [weak self] image in self?.setIcon(image, for: id) },
                                  onBadge: { [weak self] badge in self?.setBadge(badge, for: id) })
+        session.onNotification = { [weak self] note in
+            guard let self, let item = self.apps.first(where: { $0.id == id }) else { return }
+            self.notifier.post(note, from: item, iconFile: Self.iconFile(id))
+        }
         sessions[id] = session
         lastUsed[id] = Date()
         sleeping.remove(id)
@@ -187,6 +199,8 @@ final class HubModel: ObservableObject {
         sessions[id]?.exitPictureInPictureIfActive()
         if let previous { lastUsed[previous.id] = Date() }
         lastUsed[id] = Date()
+        recent.removeAll { $0 == id }
+        recent.insert(id, at: 0)
         // Created here rather than while the view reads currentSession, so publishing it doesn't happen during a view update.
         if item.webURL != nil { _ = session(for: item) }
         selectedID = id
@@ -197,6 +211,31 @@ final class HubModel: ObservableObject {
             native.release()
             NSApp.activate()
         }
+    }
+
+    // Most recently used first, then the rest in sidebar order; the ⌥Tab switcher walks this list.
+    var recentOrder: [HubItem] {
+        let used = recent.compactMap { id in apps.first { $0.id == id } }
+        return used + apps.filter { !recent.contains($0.id) }
+    }
+
+    // Switches from anywhere, including while Hub is behind another app or minimized.
+    func bringForward(_ id: UUID) {
+        for window in NSApp.windows where window.isMiniaturized && window.canBecomeMain { window.deminiaturize(nil) }
+        NSApp.activate()
+        NSApp.windows.first { $0.isVisible && $0.canBecomeMain }?.makeKeyAndOrderFront(nil)
+        select(id)
+    }
+
+    func openFromNotification(_ id: UUID, jsID: Int?) {
+        bringForward(id)
+        if let jsID { sessions[id]?.notificationClicked(jsID) }
+    }
+
+    func setNotifications(_ id: UUID, _ on: Bool) {
+        guard let index = apps.firstIndex(where: { $0.id == id }) else { return }
+        apps[index].notify = on ? nil : false
+        save()
     }
 
     func add(_ item: HubItem, iconURL: URL? = nil) {
@@ -238,6 +277,7 @@ final class HubModel: ObservableObject {
         sessions[id] = nil
         badges[id] = nil
         sleeping.remove(id)
+        recent.removeAll { $0 == id }
         icons[id] = nil
         try? FileManager.default.removeItem(at: Self.iconFile(id))
         apps.removeAll { $0.id == id }

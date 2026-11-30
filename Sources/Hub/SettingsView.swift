@@ -9,6 +9,8 @@ enum SettingsKey {
     static let musicSource = "musicSource"
     static let nativeInset = "nativeInset"
     static let sleepAfter = "sleepAfterMinutes"
+    static let globalShortcuts = "globalShortcuts"
+    static let webNotifications = "webNotifications"
 
     static func registerDefaults() {
         UserDefaults.standard.register(defaults: [
@@ -19,6 +21,8 @@ enum SettingsKey {
             musicSource: "auto",
             nativeInset: 10.0,
             sleepAfter: 30,
+            globalShortcuts: true,
+            webNotifications: true,
         ])
     }
 
@@ -38,15 +42,15 @@ enum AccentPalette: String, CaseIterable, Identifiable {
 
     var displayName: String {
         switch self {
-        case .system: "Sistem"
-        case .blue: "Mavi"
-        case .purple: "Mor"
-        case .pink: "Pembe"
-        case .red: "Kırmızı"
-        case .orange: "Turuncu"
-        case .yellow: "Sarı"
-        case .green: "Yeşil"
-        case .graphite: "Grafit"
+        case .system: "System"
+        case .blue: "Blue"
+        case .purple: "Purple"
+        case .pink: "Pink"
+        case .red: "Red"
+        case .orange: "Orange"
+        case .yellow: "Yellow"
+        case .green: "Green"
+        case .graphite: "Graphite"
         }
     }
 
@@ -102,9 +106,9 @@ private struct AccentSwatches: View {
 struct SettingsView: View {
     var body: some View {
         TabView {
-            GeneralSettings().tabItem { Label("Genel", systemImage: "gearshape") }
-            AppsSettings().tabItem { Label("Uygulamalar", systemImage: "square.grid.2x2") }
-            MusicSettings().tabItem { Label("Müzik", systemImage: "music.note") }
+            GeneralSettings().tabItem { Label("General", systemImage: "gearshape") }
+            AppsSettings().tabItem { Label("Apps", systemImage: "square.grid.2x2") }
+            MusicSettings().tabItem { Label("Music", systemImage: "music.note") }
         }
         .frame(width: 560, height: 460)
         .modifier(AccentTint())
@@ -118,21 +122,23 @@ private struct GeneralSettings: View {
     @AppStorage(SettingsKey.autoPiP) private var autoPiP = true
     @AppStorage(SettingsKey.nativeInset) private var nativeInset = 10.0
     @AppStorage(SettingsKey.sleepAfter) private var sleepAfter = 30
+    @AppStorage(SettingsKey.globalShortcuts) private var globalShortcuts = true
+    @AppStorage(SettingsKey.webNotifications) private var webNotifications = true
     @ViewState private var launchAtLogin = SMAppService.mainApp.status == .enabled
     @ViewState private var loginError: String?
 
     var body: some View {
         Form {
-            Picker("Görünüm", selection: $appearance) {
-                Text("Sistem").tag("system")
-                Text("Açık").tag("light")
-                Text("Koyu").tag("dark")
+            Picker("Appearance", selection: $appearance) {
+                Text("System").tag("system")
+                Text("Light").tag("light")
+                Text("Dark").tag("dark")
             }
             .onChange(of: appearance) { SettingsKey.applyAppearance() }
 
-            LabeledContent("Vurgu rengi") { AccentSwatches(selection: $accent) }
+            LabeledContent("Accent color") { AccentSwatches(selection: $accent) }
 
-            Toggle("Girişte Hub'ı aç", isOn: $launchAtLogin)
+            Toggle("Open Hub at login", isOn: $launchAtLogin)
                 .onChange(of: launchAtLogin) { _, enabled in
                     do {
                         if enabled { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
@@ -144,36 +150,54 @@ private struct GeneralSettings: View {
                 }
             if let loginError { Text(loginError).font(.caption).foregroundStyle(.red) }
 
-            Section("Web servisleri") {
-                Picker("Kullanılmayanları uyut", selection: $sleepAfter) {
-                    Text("Kapalı").tag(0)
-                    Text("15 dakika sonra").tag(15)
-                    Text("30 dakika sonra").tag(30)
-                    Text("1 saat sonra").tag(60)
-                    Text("3 saat sonra").tag(180)
+            Section("Shortcuts") {
+                Toggle("Shortcuts also work while Hub is in the background", isOn: $globalShortcuts)
+                    .onChange(of: globalShortcuts) { model.switcher.applySettings() }
+                Text("⌥Tab switches between apps: hold ⌥, press Tab to move forward or ⇧Tab to go back, and release ⌥ to switch. A single tap returns to the previous app. ⌥⌘1…9 jumps straight to an app by its position.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            Section("Notifications") {
+                Toggle("Show notifications from web services", isOn: $webNotifications)
+                Text("Right-click a service in the sidebar to turn its notifications off. A sleeping service can't send notifications, so set the ones you expect them from to \"Keep always on\".")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Button("Open macOS notification settings") {
+                    NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension")!)
                 }
-                Text("Uyuyan servis bellekten çıkar, tıklayınca yeniden yüklenir. Bildirim beklediğin servisleri (ör. WhatsApp) kenar çubuğunda sağ tıklayıp \"Her zaman açık tut\" yap.")
+            }
+
+            Section("Web services") {
+                Picker("Put unused services to sleep", selection: $sleepAfter) {
+                    Text("Off").tag(0)
+                    Text("After 15 minutes").tag(15)
+                    Text("After 30 minutes").tag(30)
+                    Text("After 1 hour").tag(60)
+                    Text("After 3 hours").tag(180)
+                }
+                Text("A sleeping service is unloaded from memory and reloads when you click it. Right-click services you expect notifications from (e.g. WhatsApp) in the sidebar and choose \"Keep always on\".")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
 
             Section("Video") {
-                Toggle("Sekme değiştirince oynayan videoyu resim içinde resme al", isOn: $autoPiP)
+                Toggle("Move playing video to Picture in Picture when switching apps", isOn: $autoPiP)
             }
 
-            Section("Mac uygulamaları") {
-                LabeledContent("Pencere kenar boşluğu") {
+            Section("Mac apps") {
+                LabeledContent("Window margin") {
                     HStack {
                         Slider(value: $nativeInset, in: 0...24, step: 2).frame(width: 180)
                         Text("\(Int(nativeInset)) pt").monospacedDigit().frame(width: 40, alignment: .trailing)
                     }
                 }
                 .onChange(of: nativeInset) { model.native.refreshLayout() }
-                LabeledContent("Erişilebilirlik izni") {
+                LabeledContent("Accessibility access") {
                     if model.native.isTrusted {
-                        Label("Verildi", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                        Label("Granted", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
                     } else {
-                        Button("İzin ver") { model.native.requestTrust() }
+                        Button("Grant access") { model.native.requestTrust() }
                     }
                 }
             }
@@ -195,9 +219,9 @@ private struct AppsSettings: View {
             }
             Divider()
             HStack {
-                Button { showingAdd = true } label: { Label("Uygulama ekle", systemImage: "plus") }
+                Button { showingAdd = true } label: { Label("Add app", systemImage: "plus") }
                 Spacer()
-                Text("Sıra, ⌘1…9 kısayollarını belirler.").font(.caption).foregroundStyle(.secondary)
+                Text("Order sets the ⌘1…9 shortcuts (⌥⌘1…9 while Hub is in the background).").font(.caption).foregroundStyle(.secondary)
             }
             .padding(10)
         }
@@ -216,18 +240,18 @@ private struct AppRow: View {
         HStack(spacing: 10) {
             AppIcon(app: item, image: model.icons[item.id]).frame(width: 24, height: 24)
             VStack(alignment: .leading, spacing: 2) {
-                TextField("Ad", text: $name)
+                TextField("Name", text: $name)
                     .textFieldStyle(.plain)
                     .font(.system(size: 13, weight: .medium))
                     .onSubmit { model.rename(item.id, to: name) }
                 if item.webURL != nil {
-                    TextField("Adres", text: $address)
+                    TextField("Address", text: $address)
                         .textFieldStyle(.plain)
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
                         .onSubmit { model.updateURL(item.id, to: address) }
                 } else {
-                    Text("Mac uygulaması").font(.system(size: 11)).foregroundStyle(.secondary)
+                    Text("Mac app").font(.system(size: 11)).foregroundStyle(.secondary)
                 }
             }
             Spacer()
@@ -252,13 +276,13 @@ private struct MusicSettings: View {
 
     var body: some View {
         Form {
-            Toggle("Altta müzik çubuğunu göster", isOn: $musicBar)
-            Picker("Kaynak", selection: $musicSource) {
-                Text("Otomatik (çalan uygulama)").tag("auto")
+            Toggle("Show the music bar at the bottom", isOn: $musicBar)
+            Picker("Source", selection: $musicSource) {
+                Text("Automatic (whichever is playing)").tag("auto")
                 ForEach(MusicSource.allCases) { Text($0.displayName).tag($0.rawValue) }
             }
             .disabled(!musicBar)
-            Text("Hub, Spotify ve Apple Music'i yalnızca açıksa kontrol eder; ilk kullanımda macOS otomasyon izni ister.")
+            Text("Hub controls Spotify and Apple Music only while they are open; macOS asks for automation permission the first time.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }

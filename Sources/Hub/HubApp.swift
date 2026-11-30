@@ -34,34 +34,34 @@ struct HubCommands: Commands {
     @ObservedObject var model: HubModel
 
     var body: some Commands {
-        CommandMenu("Uygulamalar") {
+        CommandMenu("Apps") {
             ForEach(Array(model.apps.prefix(9).enumerated()), id: \.element.id) { index, app in
                 Button(app.name) { model.select(app.id) }
                     .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: .command)
             }
             Divider()
-            Button("Uygulama ekle…") { model.showingAddSheet = true }
+            Button("Add app…") { model.showingAddSheet = true }
                 .keyboardShortcut("n", modifiers: [.command, .shift])
         }
         CommandGroup(after: .windowSize) {
-            Button("Ekranı doldur") { WindowFill.toggle(NSApp.windows.first { $0.isVisible && !$0.isSheet && $0.canBecomeMain }) }
+            Button("Fill screen") { WindowFill.toggle(NSApp.windows.first { $0.isVisible && !$0.isSheet && $0.canBecomeMain }) }
                 .keyboardShortcut("f", modifiers: [.control, .command])
         }
-        CommandMenu("Gezinti") {
-            Button("Geri") { model.currentSession?.webView.goBack() }
+        CommandMenu("Navigation") {
+            Button("Back") { model.currentSession?.webView.goBack() }
                 .keyboardShortcut("[", modifiers: .command)
-            Button("İleri") { model.currentSession?.webView.goForward() }
+            Button("Forward") { model.currentSession?.webView.goForward() }
                 .keyboardShortcut("]", modifiers: .command)
-            Button("Yenile") { model.currentSession?.webView.reload() }
+            Button("Reload") { model.currentSession?.webView.reload() }
                 .keyboardShortcut("r", modifiers: .command)
-            Button("Ana sayfaya dön") { model.currentSession?.goHome() }
+            Button("Go to home page") { model.currentSession?.goHome() }
                 .keyboardShortcut("h", modifiers: [.command, .shift])
-            Button("Resim içinde resim") { model.currentSession?.togglePictureInPicture() }
+            Button("Picture in Picture") { model.currentSession?.togglePictureInPicture() }
                 .keyboardShortcut("p", modifiers: [.control, .command])
             Divider()
-            Button("Adresi kopyala") { model.currentSession?.copyURL() }
+            Button("Copy address") { model.currentSession?.copyURL() }
                 .keyboardShortcut("c", modifiers: [.command, .shift])
-            Button("Tarayıcıda aç") { model.currentSession?.openExternally() }
+            Button("Open in browser") { model.currentSession?.openExternally() }
                 .keyboardShortcut("o", modifiers: [.command, .shift])
         }
     }

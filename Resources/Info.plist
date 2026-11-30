@@ -2,6 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+    <key>CFBundleDevelopmentRegion</key><string>en</string>
+    <key>CFBundleLocalizations</key><array><string>en</string></array>
     <key>CFBundleName</key><string>Hub</string>
     <key>CFBundleDisplayName</key><string>Hub</string>
     <key>CFBundleIdentifier</key><string>studio.busune.hub</string>
@@ -14,8 +16,8 @@
     <key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>
     <key>NSHighResolutionCapable</key><true/>
     <key>NSPrincipalClass</key><string>NSApplication</string>
-    <key>NSAppleEventsUsageDescription</key><string>Spotify ve Apple Music'i alttaki müzik çubuğundan kontrol etmek için.</string>
-    <key>NSCameraUsageDescription</key><string>Web uygulamalarında görüntülü görüşme için.</string>
-    <key>NSMicrophoneUsageDescription</key><string>Web uygulamalarında sesli görüşme için.</string>
+    <key>NSAppleEventsUsageDescription</key><string>Lets you control Spotify and Apple Music from the music bar at the bottom.</string>
+    <key>NSCameraUsageDescription</key><string>For video calls in web apps.</string>
+    <key>NSMicrophoneUsageDescription</key><string>For voice calls in web apps.</string>
 </dict>
 </plist>
