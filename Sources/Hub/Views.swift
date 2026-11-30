@@ -346,7 +346,10 @@ struct AppButton: View {
         .onHover { hovering = $0 }
         .help(helpText)
         .contextMenu {
-            if app.webURL != nil { Button("Reload icon") { model.reloadIcon(app.id) } }
+            if app.webURL != nil {
+                Button("Reload icon") { model.reloadIcon(app.id) }
+                Button("Clear website data…") { model.clearSiteData(app.id) }
+            }
             Button("Move up") { model.move(app.id, by: -1) }.disabled(index == 0)
             Button("Move down") { model.move(app.id, by: 1) }.disabled(index == model.apps.count - 1)
             if app.webURL != nil {

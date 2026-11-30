@@ -470,6 +470,19 @@ final class HubModel: ObservableObject {
         session(for: item).reloadIcon()
     }
 
+    func clearSiteData(_ id: UUID) {
+        guard let item = apps.first(where: { $0.id == id }), let url = item.webURL else { return }
+        let alert = NSAlert()
+        alert.messageText = "Clear website data for \(item.name)?"
+        alert.informativeText = "Cookies, storage and cache for \(WebEngine.baseDomain(url.host) ?? url.host ?? "this site") are removed and the page reloads. You'll need to sign in again, also in other services on the same domain."
+        alert.addButton(withTitle: "Clear")
+        alert.addButton(withTitle: "Cancel")
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        let session = session(for: item)
+        select(id)
+        Task { await session.clearSiteData() }
+    }
+
     func move(_ id: UUID, to index: Int) {
         guard let from = apps.firstIndex(where: { $0.id == id }), apps.indices.contains(index), from != index else { return }
         apps.move(fromOffsets: IndexSet(integer: from), toOffset: index > from ? index + 1 : index)

@@ -267,6 +267,16 @@ final class WebSession: NSObject, ObservableObject {
 
     func goHome() { webView.load(URLRequest(url: homeURL)) }
 
+    // Removes cookies, storage and cache for this service's site (shared with any other service on the same domain), then reloads.
+    func clearSiteData() async {
+        let store = webView.configuration.websiteDataStore
+        let types = WKWebsiteDataStore.allWebsiteDataTypes()
+        let domain = WebEngine.baseDomain(homeURL.host)
+        let records = await store.dataRecords(ofTypes: types).filter { WebEngine.baseDomain($0.displayName) == domain }
+        await store.removeData(ofTypes: types, for: records)
+        webView.load(URLRequest(url: homeURL, cachePolicy: .reloadIgnoringLocalAndRemoteCacheData))
+    }
+
     func copyURL() {
         guard let url = webView.url else { return }
         NSPasteboard.general.clearContents()
