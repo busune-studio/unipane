@@ -71,15 +71,31 @@ final class NativeAppHost: ObservableObject {
                 return
             }
             guard active?.id == item.id else { return }
-            app.unhide()
+            setHidden(app, false)
             app.activate()
-            await align(app, retries: 30)
+            await align(app, retries: 30, for: item.id)
         }
     }
 
     func hide(_ item: HubItem) {
         guard case .native(let bundleID, _) = item.kind else { return }
-        NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).forEach { $0.hide() }
+        let apps = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID)
+        apps.forEach { setHidden($0, true) }
+        // Some apps (Teams) bring a window back right after being hidden; check once more.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+            guard let self, self.active?.id != item.id else { return }
+            apps.filter { !$0.isHidden && !$0.isTerminated }.forEach { self.setHidden($0, true) }
+        }
+    }
+
+    // NSRunningApplication.hide()/unhide() are ignored by some apps (Safari); the AX hidden attribute works for all of them.
+    private func setHidden(_ app: NSRunningApplication, _ hidden: Bool) {
+        if isTrusted {
+            let element = AXUIElementCreateApplication(app.processIdentifier)
+            let value: CFBoolean = hidden ? kCFBooleanTrue : kCFBooleanFalse
+            if AXUIElementSetAttributeValue(element, kAXHiddenAttribute as CFString, value) == .success { return }
+        }
+        if hidden { app.hide() } else { app.unhide() }
     }
 
     func release() {
@@ -92,7 +108,7 @@ final class NativeAppHost: ObservableObject {
     private func realign() {
         guard let item = active, case .native(let bundleID, _) = item.kind,
               let app = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first else { return }
-        Task { await align(app, retries: 0) }
+        Task { await align(app, retries: 0, for: item.id) }
     }
 
     // Returning to Hub (Cmd-Tab, Dock) while a native app is selected should surface that app, unless the user is clicking inside Hub.
@@ -132,11 +148,12 @@ final class NativeAppHost: ObservableObject {
         return try? await NSWorkspace.shared.openApplication(at: URL(fileURLWithPath: path), configuration: config)
     }
 
-    private func align(_ app: NSRunningApplication, retries: Int) async {
+    // Waiting for a slow app's window can outlast its selection; raising it after the user moved on would unhide it.
+    private func align(_ app: NSRunningApplication, retries: Int, for itemID: UUID) async {
         guard isTrusted else { return }
         let element = AXUIElementCreateApplication(app.processIdentifier)
         var attempts = retries
-        while true {
+        while active?.id == itemID {
             if let window = Self.mainWindow(of: element) {
                 place(window)
                 AXUIElementPerformAction(window, kAXRaiseAction as CFString)
