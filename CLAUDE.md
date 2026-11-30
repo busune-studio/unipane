@@ -46,6 +46,7 @@ flowchart TD
 | `Shortcuts.swift` | Sistem geneli kısayollar (Carbon `RegisterEventHotKey`) ve ⌥Tab geçiş paneli |
 | `Planner.swift` | Sağ panel (⌥N): "Today" görev listesi ve not; `planner.json` |
 | `Focus.swift` | Pomodoro zamanlayıcısı (`FocusTimer`) ve alt çubuktaki odak denetimi |
+| `Downloads.swift` | Web servislerinden indirme (`WKDownload` → `~/Downloads`), alt çubuktaki indirme göstergesi, "uyanık tut" (`KeepAwake`) |
 | `Notifications.swift` | Web bildirimlerini macOS bildirimine çeviren köprü (`Notification` yerine geçen betik + `UNUserNotificationCenter`) |
 
 Veri: `~/Library/Application Support/Hub/apps.json`, `planner.json` ve `icons/`. Ayarlar: `UserDefaults` (`studio.busune.hub`). Web oturumları: `WKWebsiteDataStore.default()` (tüm web uygulamaları tek profil paylaşır; bir Google girişi hepsinde geçerli).
@@ -77,6 +78,10 @@ open build/Hub.app
 
 - **Odak (pomodoro):** Alt çubuğun solunda; müzik çubuğu kapalı ya da müzik yokken de görünür. Odak → kısa mola (her 4. odaktan sonra 3 kat uzun mola) → boşta. Süre `Timer` ile izlenir, çalışırken App Nap'e karşı `ProcessInfo.beginActivity` tutulur. Odak sırasında (ayar açıksa) Hub'ın web bildirimleri gösterilmez, servis adlarıyla biriktirilir ve mola bildiriminde tek özet olarak gelir; rozetler gizlenir. Mac uygulamalarının kendi bildirimlerine dokunulamaz. Günün tamamlanan odak sayısı `focusDay`/`focusCount` ile UserDefaults'ta. Today panelindeki bir görevden odak başlatılabilir, görev adı çubukta görünür.
 
+- **İndirme:** Gömülü WebKit indirmeyi kendisi yapmaz. `download` özniteliği, `Content-Disposition: attachment` ya da gösterilemeyen MIME türü indirmeye çevrilir; dosya `~/Downloads`'a (ad çakışırsa "ad (1).uzantı") yazılır, alt çubukta ilerleme görünür, bitince bildirim gelir ve dosya Today panelinin rafına eklenir. Popup pencerelerdeki indirmeler ele alınmaz; başka siteye giden düz linkler zaten varsayılan tarayıcıda açılır.
+- **Raf (Shelf):** Today panelinde notun üstünde. Dosyalar taşınmaz, yalnızca yolları `planner.json`'da tutulur (silinmiş olanlar açılışta düşer); web sayfasından sürüklenen resimler `shelf/` klasörüne PNG olarak yazılır. Raftan web servislerine ve Finder'a sürüklenebilir.
+- **Uyanık tut:** Alt çubukta; ekranın ve Mac'in uyumasını `ProcessInfo.beginActivity(.idleDisplaySleepDisabled, .idleSystemSleepDisabled)` ile engeller. Sağ tık: 30 dk / 1 sa / 2 sa / süresiz. Ayarlardaki "Keep the Mac awake whenever Hub is open" Hub açılırken süresiz açar (Caffeine yerine); Hub kapanınca etki biter.
+
 ## Bilinen sınırlar ve sıradaki fikirler
 - Native pencere Hub taşınırken bir an geriden gelir; birden çok penceresi olan uygulamada yalnızca ana pencere hizalanır.
 - Hub dışına ⌘Tab ile geçince otomatik PiP yok (yalnızca Hub içi sekme geçişi).
@@ -84,4 +89,4 @@ open build/Hub.app
 - Uyutma yalnızca web servislerine uygulanır; "Keep always on" işaretli servisler Hub açılırken yüklenir ve hiç uyumaz. Müzik çalan veya PiP'teki sayfa uyumaz.
 - Üretkenlik yol haritası (sırayla): 1) Today paneli ✓ 2) saatli görev hatırlatması ve sabah planı ✓ 3) alt çubukta pomodoro + odak modu ✓ 4) alışkanlıklar: istenmedi, yapılmayacak.
 - Fikirler: Hub dışına çıkınca otomatik PiP, macOS tam ekranında native pencerelerin de gelmesi (elzem değil). Yan yana görünüm bekleyebilir. Komut paleti ve pano geçmişi istenmiyor (pano için Raycast kullanılıyor).
-- Toplantı şeridi bekletiliyor: Mac Takvim'inde iş hesabı yok, yeni Outlook AppleScript desteklemiyor. Aday kaynak: Outlook web'in takvim yayınlama (ICS) linki, ayarlarda isteğe bağlı.
+- Toplantı şeridi bekletiliyor: Mac Takvim'inde iş hesabı yok, yeni Outlook AppleScript desteklemiyor, Teams web servis olarak kullanılıyor. Tek aday: Outlook web → Ayarlar → Takvim → Paylaşılan takvimler → "Takvim yayımla" ICS linki (kurum kapatmış olabilir). Teams web'in içinden takvim okumak kırılgan olduğu için önerilmiyor.

@@ -112,6 +112,18 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
 
     private var held: [String] = []
 
+    func downloadFinished(_ file: URL) {
+        let content = UNMutableNotificationContent()
+        content.title = "Downloaded"
+        content.body = file.lastPathComponent
+        content.threadIdentifier = "downloads"
+        content.userInfo = ["file": file.path]
+        Task {
+            guard await authorize() else { return }
+            try? await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "download-" + UUID().uuidString, content: content, trigger: nil))
+        }
+    }
+
     func focusPhaseChanged(from: FocusTimer.Phase, to: FocusTimer.Phase, timer: FocusTimer) {
         let content = UNMutableNotificationContent()
         content.sound = .default
@@ -216,7 +228,8 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
                                             withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
         let app = notification.request.content.userInfo["app"] as? String
-        if notification.request.content.userInfo["task"] != nil || notification.request.content.userInfo["focus"] != nil {
+        let info = notification.request.content.userInfo
+        if info["task"] != nil || info["focus"] != nil || info["file"] != nil {
             completionHandler([.banner, .list, .sound])
             return
         }
@@ -240,6 +253,11 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
                     completionHandler()
                 }
             }
+            return
+        }
+        if let path = info["file"] as? String {
+            NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
+            completionHandler()
             return
         }
         if info["focus"] != nil {

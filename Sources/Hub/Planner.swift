@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct PlanTask: Identifiable, Codable, Hashable {
     var id = UUID()
@@ -46,14 +47,21 @@ final class Planner: ObservableObject {
     private struct Stored: Codable {
         var tasks: [PlanTask]
         var note: String
+        var shelf: [URL]?
     }
+
+    // Files kept at hand in the panel. They stay where they are; the shelf only remembers them.
+    @Published private(set) var shelf: [URL] = []
+    private let shelfFolder: URL
 
     init(directory: URL) {
         file = directory.appendingPathComponent("planner.json")
+        shelfFolder = directory.appendingPathComponent("shelf", isDirectory: true)
         if let data = try? Data(contentsOf: file), let stored = try? JSONDecoder().decode(Stored.self, from: data) {
             let cutoff = Date().addingTimeInterval(-30 * 86_400)
             tasks = stored.tasks.filter { ($0.doneAt ?? .distantFuture) > cutoff }
             note = stored.note
+            shelf = (stored.shelf ?? []).filter { FileManager.default.fileExists(atPath: $0.path) }
         }
     }
 
@@ -114,6 +122,33 @@ final class Planner: ObservableObject {
         scheduleSave()
     }
 
+    func addToShelf(_ urls: [URL]) {
+        let fresh = urls.filter { !shelf.contains($0) }
+        guard !fresh.isEmpty else { return }
+        shelf = fresh.reversed() + shelf
+        scheduleSave()
+    }
+
+    func removeFromShelf(_ url: URL) {
+        shelf.removeAll { $0 == url }
+        scheduleSave()
+    }
+
+    func clearShelf() {
+        shelf = []
+        scheduleSave()
+    }
+
+    // Images dragged out of web pages arrive as data, not files; they are saved next to planner.json.
+    func addImageToShelf(_ image: NSImage) {
+        guard let tiff = image.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff),
+              let png = rep.representation(using: .png, properties: [:]) else { return }
+        try? FileManager.default.createDirectory(at: shelfFolder, withIntermediateDirectories: true)
+        let url = DownloadCenter.unique(shelfFolder.appendingPathComponent("Image \(Date().formatted(.iso8601.year().month().day().time(includingFractionalSeconds: false)).replacingOccurrences(of: ":", with: "."))).png"))
+        guard (try? png.write(to: url)) != nil else { return }
+        addToShelf([url])
+    }
+
     func moveOpen(from source: IndexSet, to destination: Int) {
         var reordered = open
         reordered.move(fromOffsets: source, toOffset: destination)
@@ -124,7 +159,7 @@ final class Planner: ObservableObject {
     private func scheduleSave() {
         saveWork?.cancel()
         let work = DispatchWorkItem { [weak self] in
-            guard let self, let data = try? JSONEncoder().encode(Stored(tasks: self.tasks, note: self.note)) else { return }
+            guard let self, let data = try? JSONEncoder().encode(Stored(tasks: self.tasks, note: self.note, shelf: self.shelf)) else { return }
             try? data.write(to: self.file, options: .atomic)
         }
         saveWork = work
@@ -255,6 +290,8 @@ struct PlannerPanel: View {
 
     private var noteSection: some View {
         VStack(alignment: .leading, spacing: 6) {
+            ShelfView(planner: planner)
+                .padding(.bottom, 6)
             Text("Note").font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary)
             ZStack(alignment: .topLeading) {
                 if planner.note.isEmpty {
@@ -450,5 +487,113 @@ final class PlannerHost {
             .modifier(AccentTint())
         panel.contentView = NSHostingView(rootView: AnyView(root))
         return panel
+    }
+}
+
+private struct ShelfView: View {
+    @ObservedObject var planner: Planner
+    @ViewState private var targeted = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text("Shelf").font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary)
+                Spacer()
+                if !planner.shelf.isEmpty {
+                    Button("Clear") { withAnimation { planner.clearShelf() } }
+                        .buttonStyle(.plain)
+                        .font(.system(size: 10))
+                        .foregroundStyle(.secondary)
+                }
+            }
+            Group {
+                if planner.shelf.isEmpty {
+                    Text("Drop files here to keep them at hand")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.tertiary)
+                        .frame(maxWidth: .infinity, minHeight: 54)
+                } else {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 6) {
+                            ForEach(planner.shelf, id: \.self) { url in ShelfTile(url: url, planner: planner) }
+                        }
+                        .padding(6)
+                    }
+                }
+            }
+            .background {
+                RoundedRectangle(cornerRadius: 8)
+                    .strokeBorder(style: StrokeStyle(lineWidth: 1, dash: planner.shelf.isEmpty ? [4, 3] : []))
+                    .foregroundStyle(targeted ? AnyShapeStyle(.tint) : AnyShapeStyle(.quaternary))
+                RoundedRectangle(cornerRadius: 8).fill(.tint.opacity(targeted ? 0.12 : 0))
+            }
+            .animation(.easeOut(duration: 0.15), value: targeted)
+            .onDrop(of: [.fileURL, .image], isTargeted: $targeted) { providers in
+                for provider in providers {
+                    if provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) {
+                        _ = provider.loadObject(ofClass: URL.self) { url, _ in
+                            guard let url else { return }
+                            DispatchQueue.main.async { MainActor.assumeIsolated { withAnimation { planner.addToShelf([url]) } } }
+                        }
+                    } else if provider.canLoadObject(ofClass: NSImage.self) {
+                        _ = provider.loadObject(ofClass: NSImage.self) { image, _ in
+                            guard let image = image as? NSImage else { return }
+                            DispatchQueue.main.async { MainActor.assumeIsolated { withAnimation { planner.addImageToShelf(image) } } }
+                        }
+                    }
+                }
+                return true
+            }
+        }
+    }
+}
+
+private struct ShelfTile: View {
+    let url: URL
+    @ObservedObject var planner: Planner
+    @ViewState private var hovering = false
+
+    var body: some View {
+        VStack(spacing: 3) {
+            Image(nsImage: Self.preview(url))
+                .resizable()
+                .scaledToFit()
+                .frame(width: 34, height: 34)
+            Text(url.lastPathComponent)
+                .font(.system(size: 9))
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .frame(width: 52)
+        }
+        .padding(4)
+        .background(RoundedRectangle(cornerRadius: 6).fill(.primary.opacity(hovering ? 0.08 : 0)))
+        .overlay(alignment: .topTrailing) {
+            if hovering {
+                Button { withAnimation { planner.removeFromShelf(url) } } label: {
+                    Image(systemName: "xmark.circle.fill").font(.system(size: 11)).symbolRenderingMode(.hierarchical)
+                }
+                .buttonStyle(.plain)
+                .offset(x: 3, y: -3)
+            }
+        }
+        .onHover { hovering = $0 }
+        .help(url.path)
+        .onTapGesture(count: 2) { NSWorkspace.shared.open(url) }
+        .onDrag { NSItemProvider(contentsOf: url) ?? NSItemProvider() }
+        .contextMenu {
+            Button("Open") { NSWorkspace.shared.open(url) }
+            Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+            Divider()
+            Button("Remove from Shelf") { planner.removeFromShelf(url) }
+        }
+    }
+
+    private static func preview(_ url: URL) -> NSImage {
+        if let type = UTType(filenameExtension: url.pathExtension), type.conforms(to: .image),
+           let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
+           (attributes[.size] as? Int ?? .max) < 20_000_000, let image = NSImage(contentsOf: url) {
+            return image
+        }
+        return NSWorkspace.shared.icon(forFile: url.path)
     }
 }

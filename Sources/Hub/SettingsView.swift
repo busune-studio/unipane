@@ -15,6 +15,7 @@ enum SettingsKey {
     static let focusMinutes = "focusMinutes"
     static let breakMinutes = "breakMinutes"
     static let focusSilence = "focusSilence"
+    static let keepAwakeAtLaunch = "keepAwakeAtLaunch"
 
     static func registerDefaults() {
         UserDefaults.standard.register(defaults: [
@@ -31,6 +32,7 @@ enum SettingsKey {
             focusMinutes: 25,
             breakMinutes: 5,
             focusSilence: true,
+            keepAwakeAtLaunch: false,
         ])
     }
 
@@ -136,6 +138,7 @@ private struct GeneralSettings: View {
     @AppStorage(SettingsKey.focusMinutes) private var focusMinutes = 25
     @AppStorage(SettingsKey.breakMinutes) private var breakMinutes = 5
     @AppStorage(SettingsKey.focusSilence) private var focusSilence = true
+    @AppStorage(SettingsKey.keepAwakeAtLaunch) private var keepAwakeAtLaunch = false
     @ViewState private var launchAtLogin = SMAppService.mainApp.status == .enabled
     @ViewState private var loginError: String?
 
@@ -196,6 +199,16 @@ private struct GeneralSettings: View {
                 }
                 Toggle("Hold web notifications and hide badges while focusing", isOn: $focusSilence)
                 Text("Every fourth break is three times longer. Held notifications arrive as one summary when the break starts. Mac apps like Teams keep their own notifications; use macOS Focus for those.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            Section("Keep awake") {
+                Toggle("Keep the Mac awake whenever Hub is open", isOn: $keepAwakeAtLaunch)
+                    .onChange(of: keepAwakeAtLaunch) { _, on in
+                        if on { model.keepAwake.turnOn(minutes: nil) } else { model.keepAwake.turnOff() }
+                    }
+                Text("Turns on the cup in the bottom bar when Hub starts, like Caffeine. It stops when Hub quits; closing the lid still puts the Mac to sleep.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

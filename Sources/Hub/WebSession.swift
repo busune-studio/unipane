@@ -315,12 +315,27 @@ final class WebSession: NSObject, ObservableObject {
 extension WebSession: WKNavigationDelegate {
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                  decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void) {
+        if action.shouldPerformDownload { return decisionHandler(.download) }
         guard let url = action.request.url, let scheme = url.scheme?.lowercased() else { return decisionHandler(.allow) }
         if !["http", "https", "about", "blob", "data", "javascript"].contains(scheme) {
             NSWorkspace.shared.open(url)
             return decisionHandler(.cancel)
         }
         decisionHandler(.allow)
+    }
+
+    func webView(_ webView: WKWebView, decidePolicyFor response: WKNavigationResponse,
+                 decisionHandler: @escaping @MainActor (WKNavigationResponsePolicy) -> Void) {
+        let disposition = (response.response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Content-Disposition")?.lowercased() ?? ""
+        decisionHandler(disposition.hasPrefix("attachment") || !response.canShowMIMEType ? .download : .allow)
+    }
+
+    func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) {
+        DownloadCenter.shared.track(download)
+    }
+
+    func webView(_ webView: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload) {
+        DownloadCenter.shared.track(download)
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { fetchIcon() }

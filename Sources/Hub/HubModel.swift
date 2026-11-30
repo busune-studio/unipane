@@ -56,6 +56,7 @@ final class HubModel: ObservableObject {
     private var plannerCount: AnyCancellable?
     let plannerHost = PlannerHost()
     let focus = FocusTimer()
+    let keepAwake = KeepAwake()
     private var focusPhase: AnyCancellable?
     private var dayObserver: NSObjectProtocol?
     lazy var switcher = AppSwitcher(model: self)
@@ -97,6 +98,12 @@ final class HubModel: ObservableObject {
         focus.onPhaseChange = { [weak self] from, to in
             guard let self else { return }
             self.notifier.focusPhaseChanged(from: from, to: to, timer: self.focus)
+        }
+        if UserDefaults.standard.bool(forKey: SettingsKey.keepAwakeAtLaunch) { keepAwake.turnOn(minutes: nil) }
+        DownloadCenter.shared.onFinished = { [weak self] file in
+            guard let self else { return }
+            self.planner.addToShelf([file])
+            self.notifier.downloadFinished(file)
         }
         planner.onTasksChanged = { [weak self] in self?.notifier.syncTaskReminders($0) }
         notifier.syncTaskReminders(planner.tasks)

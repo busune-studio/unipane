@@ -32,8 +32,11 @@ struct ContentView: View {
                 }
                 HStack(spacing: 8) {
                     FocusControl(focus: model.focus)
+                    KeepAwakeButton(awake: model.keepAwake)
+                    DownloadChip(center: DownloadCenter.shared)
                     if musicBar { MusicBar(music: model.music) }
                 }
+                .animation(.spring(duration: 0.35), value: DownloadCenter.shared.items.count)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding([.bottom, .trailing], 8)
