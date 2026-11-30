@@ -57,6 +57,12 @@ final class HubModel: ObservableObject {
     let plannerHost = PlannerHost()
     let focus = FocusTimer()
     let keepAwake = KeepAwake()
+    let phone = PhoneHost()
+    @Published var showingPhone = false
+    @Published private(set) var phoneSize = CGSize(width: 330, height: 700)
+    // Where the phone's window sits, in the main window's top-left coordinates; cut out of Hub's background.
+    @Published private(set) var phoneHole: CGRect = .zero
+    private weak var phoneWindow: NSWindow?
     private var focusPhase: AnyCancellable?
     private var dayObserver: NSObjectProtocol?
     lazy var switcher = AppSwitcher(model: self)
@@ -98,6 +104,12 @@ final class HubModel: ObservableObject {
         focus.onPhaseChange = { [weak self] from, to in
             guard let self else { return }
             self.notifier.focusPhaseChanged(from: from, to: to, timer: self.focus)
+        }
+        phone.onSize = { [weak self] size in if self?.phoneSize != size { self?.phoneSize = size } }
+        phone.onPlaced = { [weak self] frame in self?.setPhoneHole(frame) }
+        // Opening the phone activates it, which can leave Hub's window above the native app in the middle.
+        phone.onReady = { [weak self] in
+            if let item = self?.selectedItem, item.isNative { self?.native.show(item) }
         }
         if UserDefaults.standard.bool(forKey: SettingsKey.keepAwakeAtLaunch) { keepAwake.turnOn(minutes: nil) }
         DownloadCenter.shared.onFinished = { [weak self] file in
@@ -208,7 +220,9 @@ final class HubModel: ObservableObject {
         let id = item.id
         let session = WebSession(name: item.name, homeURL: item.webURL!,
                                  // A stored icon wins: some pages (Gmail) draw their unread count into the favicon.
-                                 onIcon: { [weak self] image in if self?.icons[id] == nil { self?.setIcon(image, for: id) } },
+                                 onIcon: { [weak self] image, forced in
+                                     if forced || self?.icons[id] == nil { self?.setIcon(image, for: id) }
+                                 },
                                  onBadge: { [weak self] badge in self?.setBadge(badge, for: id) })
         session.onNotification = { [weak self] note in
             guard let self, let item = self.apps.first(where: { $0.id == id }) else { return }
@@ -266,6 +280,37 @@ final class HubModel: ObservableObject {
         let inFront = NSApp.isActive || plannerHost.isKey
             || (nativeID != nil && NSWorkspace.shared.frontmostApplication?.bundleIdentifier == nativeID)
         if showingPlanner && inFront { closePlanner() } else { openPlanner() }
+    }
+
+    func togglePhone() {
+        if showingPhone {
+            showingPhone = false
+            phone.close()
+            if let item = selectedItem, item.isNative { native.show(item) }
+        } else {
+            showingPhone = true
+            phone.open()
+        }
+    }
+
+    func updatePhoneSlot(_ frame: CGRect, in window: NSWindow) {
+        phoneWindow = window
+        phone.update(frame)
+    }
+
+    private func setPhoneHole(_ frame: CGRect?) {
+        guard let frame, let window = phoneWindow else {
+            phoneHole = .zero
+            return
+        }
+        let local = window.convertFromScreen(frame)
+        // The mirroring window is larger than the phone: transparent margins on the sides and bottom, and a strip on top
+        // for its hover toolbar. Cutting only the phone keeps whatever is behind Hub from showing around it.
+        let margin = PhoneHost.margin
+        let hole = CGRect(x: local.minX + margin.left, y: window.frame.height - local.maxY + margin.top,
+                          width: max(0, local.width - margin.left - margin.right),
+                          height: max(0, local.height - margin.top - margin.bottom))
+        if hole != phoneHole { phoneHole = hole }
     }
 
     func closePlanner() {
@@ -386,15 +431,9 @@ final class HubModel: ObservableObject {
         save()
     }
 
-    // Static icon from Google's favicon service, the same source the catalog uses.
     func reloadIcon(_ id: UUID) {
-        guard let host = apps.first(where: { $0.id == id })?.webURL?.host,
-              let url = URL(string: "https://www.google.com/s2/favicons?sz=128&domain=\(host)") else { return }
-        Task {
-            guard let (data, _) = try? await URLSession.shared.data(from: url),
-                  let image = NSImage(data: data), image.isValid else { return }
-            setIcon(image, for: id)
-        }
+        guard let item = apps.first(where: { $0.id == id }), item.webURL != nil else { return }
+        session(for: item).reloadIcon()
     }
 
     func move(_ id: UUID, to index: Int) {

@@ -29,6 +29,7 @@ struct ContentView: View {
                             .frame(width: 300)
                             .background(ContentAnchor { model.plannerHost.update($0, in: $1) })
                     }
+                    if model.showingPhone { PhoneSlot() }
                 }
                 HStack(spacing: 8) {
                     FocusControl(focus: model.focus)
@@ -41,11 +42,41 @@ struct ContentView: View {
             }
             .padding([.bottom, .trailing], 8)
         }
-        .background(VisualEffect().ignoresSafeArea())
+        .background(
+            VisualEffect()
+                .mask(HoleMask(hole: model.phoneHole).fill(style: FillStyle(eoFill: true)))
+                .ignoresSafeArea()
+        )
         .ignoresSafeArea()
         .sheet(isPresented: $model.showingAddSheet) { AddAppSheet() }
         .onAppear { if musicBar { model.music.start() } }
         .onChange(of: musicBar) { _, on in if on { model.music.start() } else { model.music.stop() } }
+    }
+}
+
+// Slot on the right for iPhone Mirroring. Until the phone's window is in place it shows a waiting state;
+// afterwards the area is transparent (see HoleMask) and a click that still lands on Hub brings the phone forward.
+struct PhoneSlot: View {
+    @EnvironmentObject private var model: HubModel
+
+    var body: some View {
+        ZStack {
+            if model.phoneHole == .zero {
+                VStack(spacing: 10) {
+                    ProgressView().controlSize(.small)
+                    Text("Connecting to iPhone…").font(.system(size: 12)).foregroundStyle(.secondary)
+                    Text("Keep the iPhone locked and nearby.").font(.system(size: 10)).foregroundStyle(.tertiary)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(RoundedRectangle(cornerRadius: 10).fill(Color(nsColor: .windowBackgroundColor)))
+            } else {
+                Color.clear
+                    .contentShape(.rect)
+                    .onTapGesture { model.phone.activate() }
+            }
+        }
+        .frame(width: model.phoneSize.width)
+        .background(ContentAnchor { model.updatePhoneSlot($0, in: $1) })
     }
 }
 
@@ -129,6 +160,16 @@ struct Sidebar: View {
             }
             Spacer()
             SidebarClock()
+            Button { model.togglePhone() } label: {
+                Image(systemName: "iphone")
+                    .font(.system(size: 15, weight: .medium))
+                    .frame(width: 36, height: 36)
+                    .background(RoundedRectangle(cornerRadius: 9).fill(.tint.opacity(model.showingPhone ? 0.22 : 0)))
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(model.showingPhone ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+            .help("iPhone Mirroring (⌥I)")
             Button { model.togglePlanner() } label: {
                 Image(systemName: "checklist")
                     .font(.system(size: 14, weight: .medium))

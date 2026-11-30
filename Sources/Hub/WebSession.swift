@@ -45,12 +45,13 @@ final class WebSession: NSObject, ObservableObject {
 
     private var observations: [NSKeyValueObservation] = []
     private var popups: [PopupWindow] = []
-    private let onIcon: (NSImage) -> Void
+    private let onIcon: (NSImage, Bool) -> Void
+    private var iconForced = false
     private let onBadge: (String?) -> Void
     private var iconFetched = false
     var onNotification: ((WebNotification) -> Void)?
 
-    init(name: String, homeURL: URL, onIcon: @escaping (NSImage) -> Void, onBadge: @escaping (String?) -> Void) {
+    init(name: String, homeURL: URL, onIcon: @escaping (NSImage, Bool) -> Void, onBadge: @escaping (String?) -> Void) {
         self.name = name
         self.homeURL = homeURL
         self.onIcon = onIcon
@@ -291,23 +292,43 @@ final class WebSession: NSObject, ObservableObject {
             || WebEngine.baseDomain(url?.host) == WebEngine.baseDomain(webView.url?.host)
     }
 
+    // Asks the page for its icon the next time it finishes loading (or now, if it already has) and replaces the stored one.
+    func reloadIcon() {
+        iconForced = true
+        iconFetched = false
+        if !webView.isLoading { fetchIcon() }
+    }
+
+    // Static sources first: apple-touch-icon, then the largest manifest icon, then the largest rel=icon.
+    // Gmail draws its unread count into rel=icon, so a count-looking icon URL is skipped.
     private func fetchIcon() {
         guard !iconFetched else { return }
         iconFetched = true
+        let forced = iconForced
+        iconForced = false
         let script = """
-        (() => {
-          const pick = (sel) => { const l = document.querySelector(sel); return l ? l.href : null; };
-          // The apple-touch-icon and the manifest are static; rel=icon may carry an unread count (Gmail).
-          return pick('link[rel="apple-touch-icon"]') || pick('link[rel="apple-touch-icon-precomposed"]')
-            || ('https://www.google.com/s2/favicons?sz=128&domain=' + location.hostname);
-        })()
+        const size = (s) => Math.max(0, ...String(s ?? '').split(/\\s+/).map(v => parseInt(v) || 0));
+        const touch = document.querySelector('link[rel="apple-touch-icon"], link[rel="apple-touch-icon-precomposed"]');
+        if (touch) return touch.href;
+        const manifest = document.querySelector('link[rel="manifest"]');
+        if (manifest) {
+          try {
+            const data = await (await fetch(manifest.href, { credentials: 'include' })).json();
+            const icons = (data.icons ?? []).filter(i => !i.purpose || i.purpose.split(' ').includes('any'));
+            const best = icons.sort((a, b) => size(b.sizes) - size(a.sizes))[0];
+            if (best) return new URL(best.src, manifest.href).href;
+          } catch (e) {}
+        }
+        const links = [...document.querySelectorAll('link[rel~="icon"]')].filter(l => !/unread|count/i.test(l.href));
+        const best = links.sort((a, b) => size(b.sizes?.value) - size(a.sizes?.value))[0];
+        return best ? best.href : location.origin + '/favicon.ico';
         """
-        webView.evaluateJavaScript(script) { [weak self] result, _ in
-            guard let href = result as? String, let iconURL = URL(string: href) else { return }
+        webView.callAsyncJavaScript(script, arguments: [:], in: nil, in: .page) { [weak self] result in
+            guard case .success(let value) = result, let href = value as? String, let iconURL = URL(string: href) else { return }
             Task { @MainActor in
                 guard let (data, _) = try? await URLSession.shared.data(from: iconURL),
                       let image = NSImage(data: data), image.isValid else { return }
-                self?.onIcon(image)
+                self?.onIcon(image, forced)
             }
         }
     }
