@@ -21,7 +21,6 @@ enum WebEngine {
         if config.preferences.responds(to: NSSelectorFromString("_setAllowsPictureInPictureMediaPlayback:")) {
             config.preferences.setValue(true, forKey: "allowsPictureInPictureMediaPlayback")
         }
-        config.userContentController.addUserScript(WKUserScript(source: WebSession.mediaTracker, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         return config
     }
 
@@ -98,16 +97,6 @@ final class WebSession: NSObject, ObservableObject {
     func togglePictureInPicture() { pictureInPicture(.toggle) }
 
     // Spotify's web player keeps its audio element outside the DOM, so time and buttons come from its data-testid markup.
-    // Spotify plays through a media element it never attaches to the DOM; remember every element that plays so it can be found.
-    nonisolated static let mediaTracker = """
-    (() => {
-      const seen = new Set();
-      const play = HTMLMediaElement.prototype.play;
-      HTMLMediaElement.prototype.play = function (...args) { seen.add(this); return play.apply(this, args); };
-      Object.defineProperty(window, '__hubMedia', { value: () => [...seen] });
-    })();
-    """
-
     private static let mediaPrelude = """
     // Spotify keeps its audio outside the DOM; the only <video> there is the looping Canvas clip, so its clock is wrong.
     const spotify = !!document.querySelector('[data-testid="playback-position"]');
@@ -117,14 +106,23 @@ final class WebSession: NSObject, ObservableObject {
       const text = document.querySelector(`[data-testid="${id}"]`)?.textContent?.trim();
       return text ? text.split(':').reduce((total, part) => total * 60 + Number(part), 0) : null;
     };
-    const hidden = spotify ? (window.__hubMedia?.() ?? []).filter(m => !m.isConnected) : [];
-    const hiddenPlaying = hidden.some(m => !m.paused && !m.ended);
-    // Fallback when the hidden element isn't found: the on-screen clock moved within the last few seconds.
+    const testid = (id) => document.querySelector(`[data-testid="${id}"]`);
+    // Spotify reports nothing to mediaSession.playbackState; its own play button's label is the reliable state.
+    const playLabel = testid('control-button-playpause')?.getAttribute('aria-label')?.toLocaleLowerCase();
+    const buttonPlaying = ['pause', 'duraklat'].includes(playLabel) ? true : ['play', 'çal', 'oynat'].includes(playLabel) ? false : null;
+    // Unknown UI language: fall back to the on-screen clock having moved in the last few seconds.
     const shown = clock('playback-position');
     if (window.__hubClockAt === undefined) { window.__hubClockPos = shown; window.__hubClockAt = 0; }
     if (shown !== window.__hubClockPos) { window.__hubClockPos = shown; window.__hubClockAt = Date.now(); }
     const ticking = spotify && Date.now() - window.__hubClockAt < 2500;
-    const testid = (id) => document.querySelector(`[data-testid="${id}"]`);
+    const playing = buttonPlaying ?? (navigator.mediaSession?.playbackState === 'playing' || (el ? !el.paused : false) || ticking);
+    // Spotify's sliders are React-controlled range inputs: set through the native setter, then announce the change.
+    const range = (id) => document.querySelector(`[data-testid="${id}"] input[type="range"]`);
+    const setRange = (input, value) => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, String(value));
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    };
     const checked = (button) => button ? button.getAttribute('aria-checked') : null;
     const likeButton = () => document.querySelector('[data-testid="now-playing-widget"] [data-testid="add-button"]');
     const click = (selectors) => {
@@ -146,9 +144,9 @@ final class WebSession: NSObject, ObservableObject {
           title: meta.title, artist: meta.artist ?? '', artwork: art?.src ?? '',
           position: el ? el.currentTime : (clock('playback-position') ?? 0),
           duration: el && isFinite(el.duration) ? el.duration : (clock('playback-duration') ?? 0),
-          playing: session.playbackState === 'playing' || (el ? !el.paused : false) || hiddenPlaying || ticking,
-          volume: el ? Math.round(el.volume * 100) : 100,
-          adjustable: !!el,
+          playing,
+          volume: el ? Math.round(el.volume * 100) : range('volume-bar') ? Math.round(Number(range('volume-bar').value) / Number(range('volume-bar').max || 1) * 100) : 100,
+          adjustable: !!el || !!range('playback-progressbar'),
           shuffle: checked(testid('control-button-shuffle')),
           repeat: checked(testid('control-button-repeat')),
           liked: checked(likeButton()),
@@ -175,7 +173,7 @@ final class WebSession: NSObject, ObservableObject {
 
     func isPlayingMedia() async -> Bool {
         let js = Self.mediaPrelude + """
-        return !!document.pictureInPictureElement || navigator.mediaSession?.playbackState === 'playing' || (el ? !el.paused : false) || hiddenPlaying || ticking;
+        return !!document.pictureInPictureElement || navigator.mediaSession?.playbackState === 'playing' || playing;
         """
         let result = try? await webView.callAsyncJavaScript(js, arguments: [:], in: nil, contentWorld: .page)
         return result as? Bool ?? false
@@ -199,8 +197,14 @@ final class WebSession: NSObject, ObservableObject {
             break;
           case 'next': click(['[data-testid="control-button-skip-forward"]']); break;
           case 'previous': click(['[data-testid="control-button-skip-back"]']); break;
-          case 'seek': if (el) el.currentTime = value; break;
-          case 'volume': if (el) el.volume = value / 100; break;
+          case 'seek':
+            if (el) el.currentTime = value;
+            else if (range('playback-progressbar')) setRange(range('playback-progressbar'), Math.round(value * 1000));
+            break;
+          case 'volume':
+            if (el) el.volume = value / 100;
+            else if (range('volume-bar')) setRange(range('volume-bar'), value / 100 * Number(range('volume-bar').max || 1));
+            break;
           case 'shuffle': testid('control-button-shuffle')?.click(); break;
           case 'repeat': testid('control-button-repeat')?.click(); break;
           // Clicking a liked track's button opens Spotify's playlist menu instead of unliking, so only like.
@@ -396,3 +400,4 @@ final class PopupWindow: NSObject, WKUIDelegate, NSWindowDelegate {
 
     func windowWillClose(_ notification: Notification) { owner?.popupClosed(self) }
 }
+
