@@ -42,6 +42,7 @@ flowchart TD
 | `Catalog.swift` | Hazır web servisleri kataloğu ve seçme ekranı |
 | `Views.swift` | Ana pencere, kenar çubuğu, üst şerit, ekleme ekranı, Mac uygulama seçici |
 | `Clock.swift` | Dijital saat: üst şeridin sağında (`TopBarClock`) ya da kenar çubuğunda (`SidebarClock`, Views.swift); sıradaki saatli görev, tıklayınca Today paneli. Ayarlar → Appearance → Clock: yer, 12/24 saat, saniye, tarih |
+| `Links.swift` | Hub varsayılan tarayıcıyken gelen linkleri yönlendirir (`LinkRouter`): kenar çubuğundaki bir servisin adresine giden link o serviste, diğerleri seçilen tarayıcıda açılır; ayarlar → Web → Links |
 | `SettingsView.swift` | Ayarlar penceresi (Sistem Ayarları gibi solda renkli simgeli bölümler, her konu ayrı panel), `SettingsKey` (UserDefaults anahtarları) |
 | `WindowFill.swift` | Yeşil düğme: macOS tam ekranı yerine aynı masaüstünde ekranı doldurma |
 | `Shortcuts.swift` | Sistem geneli kısayollar (Carbon `RegisterEventHotKey`) ve ⌥Tab geçiş paneli |
@@ -100,8 +101,11 @@ open build/Hub.app
 
 - **Menü çubuğu:** `MenuBarExtra` (`.window` stili) Hub'ın her uygulama öndeyken ulaşılabilen küçük paneli. Simge `sidebar.left`; odak/mola sırasında kalan süreyi gösterir. Etiketteki geri sayım `TimelineView` ile değil saniyelik bir `Timer` ile güncellenir: `MenuBarExtra` etiketinde `TimelineView` durum simgesini sonsuz döngüde yeniden çizdirip ana iş parçacığını kilitliyordu (odak başlatınca Hub donuyordu). Panel: tarih ve sıradaki hatırlatma, odak başlat/duraklat/durdur, çalan müzik, ilk 4 açık görev (tıklayınca biter), Today/Awake/iPhone/TV düğmeleri, uygulama simgeleri (tıklayınca `bringForward`), Settings ve Quit. Appearance ayarlarından kapatılabilir.
 
+- **Link yönlendirme:** Hub `http`/`https` için kayıtlı (Info.plist `CFBundleURLTypes`); varsayılan tarayıcı yapılınca macOS linkleri `application(_:open:)` ile verir. Eşleşme yalnızca servisin kendi host'u ya da alt alan adlarıyla yapılır, ortak üst alan adı yetmez (docs.google.com Gmail'de açılmasın diye); aynı host'ta birden çok servis varsa yolu en uzun eşleşen seçilir. Hub sayfalarından başka siteye giden linkler de aynı yönlendiriciden geçer; "Open in browser" her zaman gerçek tarayıcıya gider. Eşleşmeyenler ayarda seçilen tarayıcıya (varsayılan Chrome) gider.
+- **Native pencere Hub'ı izler:** Sürükleme sırasında pencere çerçevesi değil, fare tıklamasındaki konum + fare farkı kullanılır (AppKit pencere çerçevesini sürüklerken geç günceller); 120 Hz zamanlayıcı fare bırakılana kadar çalışır, AX konum çağrısı ayrı kuyrukta ve yalnızca en son konumla yapılır (`WindowMover`). Ölçüm: önce 8–10 px geride, şimdi 0.
+
 ## Bilinen sınırlar ve sıradaki fikirler
-- Native pencere Hub taşınırken bir an geriden gelir; birden çok penceresi olan uygulamada yalnızca ana pencere hizalanır.
+- Birden çok penceresi olan uygulamada yalnızca ana pencere hizalanır.
 - Hub dışına ⌘Tab ile geçince otomatik PiP yok (yalnızca Hub içi sekme geçişi).
 - Rozetler: web servislerinde başlığın başındaki sayı ("(3) WhatsApp"); sayıyı başa koymayan servislerde (Gmail) rozet çıkmaz. Mac uygulamalarında Dock'taki rozet AX ile okunur.
 - Uyutma yalnızca web servislerine uygulanır; "Keep always on" işaretli servisler Hub açılırken yüklenir ve hiç uyumaz. Müzik çalan veya PiP'teki sayfa uyumaz.

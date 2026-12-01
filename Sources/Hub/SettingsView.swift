@@ -25,6 +25,7 @@ enum SettingsKey {
     static let clock12h = "clock12h"
     static let clockSeconds = "clockSeconds"
     static let clockDate = "clockDate"
+    static let linkBrowser = "linkBrowser"
 
     static func registerDefaults() {
         UserDefaults.standard.register(defaults: [
@@ -265,7 +266,7 @@ struct PaneHeader: View {
     }
 }
 
-private struct Note: View {
+struct Note: View {
     let text: String
     init(_ text: String) { self.text = text }
     var body: some View { Text(text).font(.caption).foregroundStyle(.secondary) }
@@ -425,6 +426,7 @@ private struct WebSettings: View {
             Section("Video") {
                 Toggle("Move playing video to Picture in Picture when switching apps", isOn: $autoPiP)
             }
+            LinkSettings()
         }
         .formStyle(.grouped)
     }

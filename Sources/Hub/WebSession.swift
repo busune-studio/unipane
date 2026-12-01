@@ -284,7 +284,7 @@ final class WebSession: NSObject, ObservableObject {
     }
 
     func openExternally() {
-        if let url = webView.url { NSWorkspace.shared.open(url) }
+        if let url = webView.url { LinkRouter.shared.openInBrowser(url) }
     }
 
     func notificationClicked(_ jsID: Int) {
@@ -382,7 +382,7 @@ extension WebSession: WKUIDelegate {
                  for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
         let isPlainLink = action.navigationType == .linkActivated && windowFeatures.width == nil
         if isPlainLink, let url = action.request.url {
-            if isSameSite(url) { webView.load(action.request) } else { NSWorkspace.shared.open(url) }
+            if isSameSite(url) { webView.load(action.request) } else { LinkRouter.shared.open(url) }
             return nil
         }
         // OAuth popups need a real window built from WebKit's configuration so window.opener keeps working.

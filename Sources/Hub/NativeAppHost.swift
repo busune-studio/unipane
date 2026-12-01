@@ -12,6 +12,15 @@ final class NativeAppHost: ObservableObject {
     private var pendingActivation: DispatchWorkItem?
     private var trustTimer: Timer?
     private var observers: [NSObjectProtocol] = []
+    // The placed window of the active app, kept so moving Hub only has to set its position.
+    private var placedWindow: (itemID: UUID, window: AXUIElement)?
+    // Where the content area sits inside Hub's window, to follow a drag by polling the window frame.
+    private var contentOffset: CGPoint = .zero
+    private var follower: Timer?
+    // Mouse and window position when a click in Hub starts, so a window drag can be followed from the pointer
+    // (current) rather than from the window frame (which AppKit updates late during a drag).
+    private var dragStart: (mouse: CGPoint, window: CGPoint)?
+    private let mover = WindowMover()
 
     init() {
         let center = NotificationCenter.default
@@ -23,6 +32,9 @@ final class NativeAppHost: ObservableObject {
         })
         NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .keyDown]) { [weak self] event in
             self?.pendingActivation?.cancel()
+            if event.type == .leftMouseDown, let window = self?.hubWindow, event.window === window {
+                self?.dragStart = (NSEvent.mouseLocation, window.frame.origin)
+            }
             return event
         }
         NSEvent.addLocalMonitorForEvents(matching: .leftMouseUp) { [weak self] event in
@@ -56,14 +68,67 @@ final class NativeAppHost: ObservableObject {
     func updateContentFrame(_ frame: CGRect, in window: NSWindow) {
         hubWindow = window
         guard frame != contentFrame, frame.width > 0, frame.height > 0 else { return }
+        let movedOnly = frame.size == contentFrame.size
         contentFrame = frame
-        realign()
+        contentOffset = CGPoint(x: frame.minX - window.frame.minX, y: frame.minY - window.frame.minY)
+        if movedOnly, movePlacedWindow() {
+            followDrag()
+        } else {
+            realign()
+        }
+    }
+
+    // Window move notifications arrive late and in bursts while Hub is dragged; polling the frame each display frame
+    // until the mouse is released keeps the native window under the content area.
+    private func followDrag() {
+        guard follower == nil else { return }
+        let timer = Timer(timeInterval: 1.0 / 120, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.followTick() }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        follower = timer
+    }
+
+    private func followTick() {
+        guard let window = hubWindow else { return }
+        let released = NSEvent.pressedMouseButtons == 0
+        var windowOrigin = window.frame.origin
+        if !released, let start = dragStart {
+            let mouse = NSEvent.mouseLocation
+            windowOrigin = CGPoint(x: start.window.x + mouse.x - start.mouse.x, y: start.window.y + mouse.y - start.mouse.y)
+        }
+        let origin = CGPoint(x: windowOrigin.x + contentOffset.x, y: windowOrigin.y + contentOffset.y)
+        if origin != contentFrame.origin {
+            contentFrame.origin = origin
+            movePlacedWindow()
+        }
+        if released {
+            follower?.invalidate()
+            follower = nil
+            dragStart = nil
+        }
+    }
+
+    @discardableResult
+    private func movePlacedWindow() -> Bool {
+        guard let item = active, let placed = placedWindow, placed.itemID == item.id, let origin = axOrigin() else { return false }
+        mover.move(placed.window, to: origin)
+        return true
+    }
+
+    private func axOrigin() -> CGPoint? {
+        guard contentFrame.width > 0, let primary = NSScreen.screens.first else { return nil }
+        let inset = max(0, UserDefaults.standard.double(forKey: SettingsKey.nativeInset))
+        let frame = contentFrame.insetBy(dx: inset, dy: inset)
+        // AX uses a top-left origin on the primary screen; AppKit uses bottom-left.
+        return CGPoint(x: frame.minX, y: primary.frame.height - frame.maxY)
     }
 
     func show(_ item: HubItem) {
         guard case .native(let bundleID, let path) = item.kind else { return }
         pendingActivation?.cancel()
         active = item
+        placedWindow = nil
         lastError = nil
         Task {
             guard let app = await launch(bundleID: bundleID, path: path) else {
@@ -101,6 +166,7 @@ final class NativeAppHost: ObservableObject {
     func release() {
         pendingActivation?.cancel()
         active = nil
+        placedWindow = nil
     }
 
     func refreshLayout() { realign() }
@@ -173,7 +239,8 @@ final class NativeAppHost: ObservableObject {
         var attempts = retries
         while active?.id == itemID {
             if let window = Self.mainWindow(of: element) {
-                place(window)
+                placedWindow = (itemID, window)
+                place(window, resize: true)
                 AXUIElementPerformAction(window, kAXRaiseAction as CFString)
                 return
             }
@@ -198,7 +265,7 @@ final class NativeAppHost: ObservableObject {
         return nil
     }
 
-    private func place(_ window: AXUIElement) {
+    private func place(_ window: AXUIElement, resize: Bool) {
         guard contentFrame.width > 0, let primary = NSScreen.screens.first else { return }
         let inset = max(0, UserDefaults.standard.double(forKey: SettingsKey.nativeInset))
         let frame = contentFrame.insetBy(dx: inset, dy: inset)
@@ -208,8 +275,43 @@ final class NativeAppHost: ObservableObject {
         if let position = AXValueCreate(.cgPoint, &origin) {
             AXUIElementSetAttributeValue(window, kAXPositionAttribute as CFString, position)
         }
-        if let sizeValue = AXValueCreate(.cgSize, &size) {
+        if resize, let sizeValue = AXValueCreate(.cgSize, &size) {
             AXUIElementSetAttributeValue(window, kAXSizeAttribute as CFString, sizeValue)
+        }
+    }
+}
+
+// Setting another app's window position is a round trip to that app; doing it off the main thread and dropping
+// positions that were overtaken keeps Hub's drag smooth and the window only one round trip behind.
+final class WindowMover: @unchecked Sendable {
+    private let queue = DispatchQueue(label: "studio.busune.hub.window-mover", qos: .userInteractive)
+    private let lock = NSLock()
+    private var pending: (window: AXUIElement, origin: CGPoint)?
+    private var running = false
+
+    func move(_ window: AXUIElement, to origin: CGPoint) {
+        lock.lock()
+        pending = (window, origin)
+        let start = !running
+        running = true
+        lock.unlock()
+        if start { queue.async { self.drain() } }
+    }
+
+    private func drain() {
+        while true {
+            lock.lock()
+            guard let next = pending else {
+                running = false
+                lock.unlock()
+                return
+            }
+            pending = nil
+            lock.unlock()
+            var origin = next.origin
+            if let value = AXValueCreate(.cgPoint, &origin) {
+                AXUIElementSetAttributeValue(next.window, kAXPositionAttribute as CFString, value)
+            }
         }
     }
 }

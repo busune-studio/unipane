@@ -105,6 +105,7 @@ final class HubModel: ObservableObject {
         selectedID = apps.first?.id
         recent = apps.first.map { [$0.id] } ?? []
         notifier.model = self
+        LinkRouter.shared.model = self
         plannerHost.onFocus = { [weak self] in self?.planner.focusRequest += 1 }
         focusPhase = focus.$phase.removeDuplicates().dropFirst().sink { [weak self] _ in self?.objectWillChange.send() }
         focus.onPhaseChange = { [weak self] from, to in

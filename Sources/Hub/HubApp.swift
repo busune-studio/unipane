@@ -37,6 +37,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) { SettingsKey.applyAppearance() }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+
+    // Links handed over by macOS while Hub is the default browser.
+    func application(_ application: NSApplication, open urls: [URL]) {
+        MainActor.assumeIsolated {
+            for url in urls where ["http", "https"].contains(url.scheme?.lowercased() ?? "") { LinkRouter.shared.open(url) }
+        }
+    }
 }
 
 struct HubCommands: Commands {
