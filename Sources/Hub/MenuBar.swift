@@ -2,21 +2,43 @@ import SwiftUI
 
 // Hub in the macOS menu bar: an icon that turns into the focus countdown while a session runs, and a small panel
 // with the day at a glance and quick controls, reachable while any app is in front.
+// The label is plain text driven by a once-a-second timer: a TimelineView in a MenuBarExtra label makes the status
+// item re-render itself in a loop and hangs the main thread.
 struct MenuBarLabel: View {
     @ObservedObject var focus: FocusTimer
+    @StateObject private var clock = MenuBarCountdown()
 
     var body: some View {
-        if focus.phase == .idle {
-            Image(systemName: "sidebar.left")
-        } else {
-            TimelineView(.periodic(from: .now, by: 1)) { context in
-                let seconds = Int(focus.remaining(at: context.date).rounded(.up))
+        Group {
+            if focus.phase == .idle {
+                Image(systemName: "sidebar.left")
+            } else {
+                let seconds = Int(focus.remaining(at: clock.now).rounded(.up))
                 HStack(spacing: 3) {
                     Image(systemName: focus.phase.isBreak ? "cup.and.saucer.fill" : "brain.head.profile")
                     Text(String(format: "%d:%02d", seconds / 60, seconds % 60)).monospacedDigit()
                 }
             }
         }
+        .onAppear { clock.run(focus.phase != .idle) }
+        .onChange(of: focus.phase) { _, phase in clock.run(phase != .idle) }
+    }
+}
+
+final class MenuBarCountdown: ObservableObject {
+    @Published private(set) var now = Date()
+    private var timer: Timer?
+
+    func run(_ on: Bool) {
+        guard on != (timer != nil) else { return }
+        timer?.invalidate()
+        timer = nil
+        now = Date()
+        guard on else { return }
+        timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.now = Date() }
+        }
+        timer?.tolerance = 0.2
     }
 }
 
