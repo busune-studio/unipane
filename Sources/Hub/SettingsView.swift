@@ -21,6 +21,10 @@ enum SettingsKey {
     static let customAccent = "customThemeAccent"
     static let iconStyle = "iconStyle"
     static let menuBarIcon = "menuBarIcon"
+    static let clockPlace = "clockPlace"
+    static let clock12h = "clock12h"
+    static let clockSeconds = "clockSeconds"
+    static let clockDate = "clockDate"
 
     static func registerDefaults() {
         UserDefaults.standard.register(defaults: [
@@ -300,6 +304,7 @@ private struct AppearanceSettings: View {
                 .disabled(theme != "system")
                 Toggle("Show Hub in the menu bar", isOn: $menuBarIcon)
             }
+            ClockSettings()
             Section {
                 Toggle("Open Hub at login", isOn: $launchAtLogin)
                     .onChange(of: launchAtLogin) { _, enabled in

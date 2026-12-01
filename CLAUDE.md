@@ -40,7 +40,8 @@ flowchart TD
 | `NativeAppHost.swift` | Native uygulamayı açar, penceresini içerik alanına AX API ile yerleştirir, gizler, odağı yönetir |
 | `Music.swift` | Spotify / Apple Music (osascript) ve Hub içindeki Spotify / Apple Music web oynatıcılarının durumu ve kontrolü, alt çubuk |
 | `Catalog.swift` | Hazır web servisleri kataloğu ve seçme ekranı |
-| `Views.swift` | Ana pencere, kenar çubuğu (altta dijital saat ve sıradaki saatli görev), üst şerit, ekleme ekranı, Mac uygulama seçici |
+| `Views.swift` | Ana pencere, kenar çubuğu, üst şerit, ekleme ekranı, Mac uygulama seçici |
+| `Clock.swift` | Dijital saat: üst şeridin sağında (`TopBarClock`) ya da kenar çubuğunda (`SidebarClock`, Views.swift); sıradaki saatli görev, tıklayınca Today paneli. Ayarlar → Appearance → Clock: yer, 12/24 saat, saniye, tarih |
 | `SettingsView.swift` | Ayarlar penceresi (Sistem Ayarları gibi solda renkli simgeli bölümler, her konu ayrı panel), `SettingsKey` (UserDefaults anahtarları) |
 | `WindowFill.swift` | Yeşil düğme: macOS tam ekranı yerine aynı masaüstünde ekranı doldurma |
 | `Shortcuts.swift` | Sistem geneli kısayollar (Carbon `RegisterEventHotKey`) ve ⌥Tab geçiş paneli |

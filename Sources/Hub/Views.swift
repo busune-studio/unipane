@@ -89,6 +89,7 @@ struct PhoneSlot: View {
 // Always-present strip above the content: a drag handle for the window even when a native app covers the content area.
 struct TopBar: View {
     @EnvironmentObject private var model: HubModel
+    @AppStorage(SettingsKey.clockPlace) private var clockPlace = ClockPlace.top.rawValue
 
     var body: some View {
         HStack(spacing: 4) {
@@ -105,6 +106,7 @@ struct TopBar: View {
             } else {
                 Spacer()
             }
+            if clockPlace == ClockPlace.top.rawValue { TopBarClock() }
         }
         .padding(.horizontal, 4)
         .frame(height: 38)
@@ -115,6 +117,7 @@ struct TopBar: View {
 
 struct Sidebar: View {
     @EnvironmentObject private var model: HubModel
+    @AppStorage(SettingsKey.clockPlace) private var clockPlace = ClockPlace.top.rawValue
     @ViewState private var dragging: UUID?
     @ViewState private var dragOffset: CGFloat = 0
     @ViewState private var dragFrom: Int?
@@ -169,7 +172,7 @@ struct Sidebar: View {
                     .highPriorityGesture(reorderGesture(for: app.id))
             }
             Spacer()
-            SidebarClock()
+            if clockPlace == ClockPlace.sidebar.rawValue { SidebarClock() }
             Button { model.toggleTV() } label: {
                 Image(systemName: model.tvShowing ? "tv.fill" : "tv")
                     .font(.system(size: 14, weight: .medium))
@@ -248,6 +251,7 @@ struct Sidebar: View {
 // Stacked digital clock for the narrow sidebar, with the next timed task from the Today panel underneath.
 struct SidebarClock: View {
     @EnvironmentObject private var model: HubModel
+    @AppStorage(SettingsKey.clock12h) private var twelveHour = false
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
@@ -258,7 +262,7 @@ struct SidebarClock: View {
             Button { model.togglePlanner() } label: {
                 VStack(spacing: 5) {
                     VStack(spacing: 0) {
-                        digits(now.formatted(.dateTime.hour(.twoDigits(amPM: .omitted))))
+                        digits(ClockText.hour(now, twelveHour: twelveHour))
                         HStack(spacing: 5) {
                             ForEach(0..<2, id: \.self) { _ in
                                 Circle().fill(.tint).frame(width: 3, height: 3)
@@ -267,7 +271,7 @@ struct SidebarClock: View {
                         .opacity(second % 2 == 0 ? 1 : 0.25)
                         .animation(.easeInOut(duration: 0.4), value: second)
                         .frame(height: 6)
-                        digits(now.formatted(.dateTime.minute(.twoDigits)))
+                        digits(ClockText.minute(now))
                     }
                     .padding(.top, 7)
                     .padding(.bottom, 6)
@@ -292,7 +296,7 @@ struct SidebarClock: View {
                         .foregroundStyle(.secondary)
 
                     if let (task, due) = next {
-                        Label(due.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits)), systemImage: "bell.fill")
+                        Label(ClockText.time(due, twelveHour: twelveHour), systemImage: "bell.fill")
                             .labelStyle(.titleAndIcon)
                             .font(.system(size: 9, weight: .semibold, design: .rounded))
                             .monospacedDigit()
