@@ -310,7 +310,7 @@ private struct AppearanceSettings: View {
 
     var body: some View {
         Form {
-            Section { PaneHeader(pane: .appearance, subtitle: "Theme, colours and icons of Hub's own frame.") }
+            Section { PaneHeader(pane: .appearance, subtitle: "Theme, colours and icons of Unipane's own frame.") }
             Section("Theme") {
                 ThemePicker()
                 if theme != "system" {
@@ -330,12 +330,12 @@ private struct AppearanceSettings: View {
                 }
                 .onChange(of: appearance) { SettingsKey.applyAppearance() }
                 .disabled(theme != "system")
-                Toggle("Show Hub in the menu bar", isOn: $menuBarIcon)
+                Toggle("Show Unipane in the menu bar", isOn: $menuBarIcon)
                 Toggle("Slide between web services when switching", isOn: $switchAnimation)
             }
             ClockSettings()
             Section {
-                Toggle("Open Hub at login", isOn: $launchAtLogin)
+                Toggle("Open Unipane at login", isOn: $launchAtLogin)
                     .onChange(of: launchAtLogin) { _, enabled in
                         do {
                             if enabled { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
@@ -362,16 +362,16 @@ private struct ShortcutSettings: View {
         ("⌥N", "Today panel"),
         ("⌥I", "iPhone Mirroring"),
         ("⌥T", "TV"),
-        ("⌘1…9", "Jump to an app while Hub is in front"),
+        ("⌘1…9", "Jump to an app while Unipane is in front"),
         ("⌃⌘F", "Fill the screen"),
         ("⌃⌘P", "Picture in Picture"),
     ]
 
     var body: some View {
         Form {
-            Section { PaneHeader(pane: .shortcuts, subtitle: "Reach Hub's apps and surfaces from anywhere.") }
+            Section { PaneHeader(pane: .shortcuts, subtitle: "Reach Unipane's apps and surfaces from anywhere.") }
             Section {
-                Toggle("Shortcuts also work while Hub is in the background", isOn: $globalShortcuts)
+                Toggle("Shortcuts also work while Unipane is in the background", isOn: $globalShortcuts)
                     .onChange(of: globalShortcuts) { model.switcher.applySettings() }
             }
             Section("Keys") {
@@ -440,7 +440,7 @@ private struct WebSettings: View {
 
     var body: some View {
         Form {
-            Section { PaneHeader(pane: .web, subtitle: "Memory use and video for services opened inside Hub.") }
+            Section { PaneHeader(pane: .web, subtitle: "Memory use and video for services opened inside Unipane.") }
             Section("Memory") {
                 Picker("Put unused services to sleep", selection: $sleepAfter) {
                     Text("Off").tag(0)
@@ -466,7 +466,7 @@ private struct MacAppSettings: View {
 
     var body: some View {
         Form {
-            Section { PaneHeader(pane: .mac, subtitle: "Mac apps placed in Hub's middle, like Teams or Outlook.") }
+            Section { PaneHeader(pane: .mac, subtitle: "Mac apps placed in Unipane's middle, like Teams or Outlook.") }
             Section {
                 LabeledContent("Window margin") {
                     HStack {
@@ -482,7 +482,7 @@ private struct MacAppSettings: View {
                         Button("Grant access") { model.native.requestTrust() }
                     }
                 }
-                Note("Accessibility access lets Hub move, show and hide other apps' windows. It is also needed for iPhone Mirroring.")
+                Note("Accessibility access lets Unipane move, show and hide other apps' windows. It is also needed for iPhone Mirroring.")
             }
         }
         .formStyle(.grouped)
@@ -497,11 +497,11 @@ private struct AwakeSettings: View {
         Form {
             Section { PaneHeader(pane: .awake, subtitle: "The cup in the bottom bar keeps the Mac and display awake.") }
             Section {
-                Toggle("Keep the Mac awake whenever Hub is open", isOn: $keepAwakeAtLaunch)
+                Toggle("Keep the Mac awake whenever Unipane is open", isOn: $keepAwakeAtLaunch)
                     .onChange(of: keepAwakeAtLaunch) { _, on in
                         if on { model.keepAwake.turnOn(minutes: nil) } else { model.keepAwake.turnOff() }
                     }
-                Note("Turns on the cup when Hub starts, like Caffeine. It stops when Hub quits; closing the lid still puts the Mac to sleep. Right-click the cup for a time limit.")
+                Note("Turns on the cup when Unipane starts, like Caffeine. It stops when Unipane quits; closing the lid still puts the Mac to sleep. Right-click the cup for a time limit.")
             }
         }
         .formStyle(.grouped)
@@ -523,7 +523,7 @@ private struct AppsSettings: View {
             HStack {
                 Button { showingAdd = true } label: { Label("Add app", systemImage: "plus") }
                 Spacer()
-                Text("Order sets the ⌘1…9 shortcuts (⌥⌘1…9 while Hub is in the background).").font(.caption).foregroundStyle(.secondary)
+                Text("Order sets the ⌘1…9 shortcuts (⌥⌘1…9 while Unipane is in the background).").font(.caption).foregroundStyle(.secondary)
             }
             .padding(10)
         }
@@ -585,7 +585,7 @@ private struct MusicSettings: View {
                 ForEach(MusicSource.allCases) { Text($0.displayName).tag($0.rawValue) }
             }
             .disabled(!musicBar)
-            Text("Hub controls Spotify and Apple Music only while they are open; macOS asks for automation permission the first time.")
+            Text("Unipane controls Spotify and Apple Music only while they are open; macOS asks for automation permission the first time.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }

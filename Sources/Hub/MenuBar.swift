@@ -63,7 +63,7 @@ struct MenuBarPanel: View {
             HStack {
                 SettingsLink { Text("Settings…") }.buttonStyle(.plain)
                 Spacer()
-                Button("Quit Hub") { NSApp.terminate(nil) }.buttonStyle(.plain)
+                Button("Quit Unipane") { NSApp.terminate(nil) }.buttonStyle(.plain)
             }
             .font(.system(size: 12))
             .foregroundStyle(.secondary)

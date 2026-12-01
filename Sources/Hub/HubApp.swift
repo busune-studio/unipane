@@ -9,7 +9,7 @@ struct HubApp: App {
     init() { SettingsKey.registerDefaults() }
 
     var body: some Scene {
-        Window("Hub", id: "main") {
+        Window("Unipane", id: "main") {
             ContentView()
                 .environmentObject(model)
                 .modifier(AccentTint())

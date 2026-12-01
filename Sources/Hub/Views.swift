@@ -592,7 +592,7 @@ struct NativePlaceholder: View {
             AppIcon(app: item, image: model.icons[item.id]).frame(width: 64, height: 64)
             Text(item.name).font(.title3.weight(.semibold))
             if !host.isTrusted {
-                Text("Grant Hub Accessibility access to place the window here.")
+                Text("Grant Unipane Accessibility access to place the window here.")
                     .foregroundStyle(.secondary)
                 Button("Grant access") { host.requestTrust() }
                     .buttonStyle(.borderedProminent)

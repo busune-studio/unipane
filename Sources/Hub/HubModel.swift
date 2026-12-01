@@ -79,9 +79,16 @@ final class HubModel: ObservableObject {
     private var maintenanceTimer: Timer?
     private var maintenanceTicks = 0
 
+    // A copy built with another bundle identifier (a demo profile for screenshots) keeps its own data; its settings
+    // and website data are already separate because they follow the identifier.
+    private static var folderName: String {
+        let id = Bundle.main.bundleIdentifier ?? "studio.busune.hub"
+        return id == "studio.busune.hub" ? "Hub" : id
+    }
+
     static let supportDir: URL = {
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Hub", isDirectory: true)
+            .appendingPathComponent(folderName, isDirectory: true)
         try? FileManager.default.createDirectory(at: dir.appendingPathComponent("icons"), withIntermediateDirectories: true)
         return dir
     }()

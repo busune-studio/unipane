@@ -1,6 +1,6 @@
 # Hub (macOS, Swift)
 
-Necdet'in kişisel macOS uygulaması: iş günü boyunca kullandığı az sayıdaki uygulamayı (web servisleri ve native Mac uygulamaları) tek pencerede toplar, aralarında hızlı geçiş sağlar. Ticari ürün değil; kişisel proje. Daha önceki Electron sürümü konsept olarak `busune-studio/hub` reposunda duruyor, kodu kullanılmıyor.
+**Unipane** (eski adı Hub; repo, tür ve dosya adlarında Hub kalıyor). Necdet'in macOS uygulaması: iş günü boyunca kullandığı az sayıdaki uygulamayı (web servisleri ve native Mac uygulamaları) tek pencerede toplar, aralarında hızlı geçiş sağlar. Ticari ürün değil; açık kaynak (MIT), Homebrew ile dağıtılıyor. Daha önceki Electron sürümü konsept olarak `busune-studio/hub` reposunda duruyor, kodu kullanılmıyor.
 
 ## İletişim
 - Türkçe yanıt ver. Kısa yaz: önce sonuç, sonra gerekirse detay.
@@ -53,7 +53,7 @@ flowchart TD
 | `TV.swift` | Canlı TV: Xtream Codes istemcisi (`TVController`), kanal listesi ve oynatıcı (`TVView`), ayarlar sekmesi; şifre anahtar zincirinde |
 | `Theme.swift` | Temalar (`HubTheme`: System, Dim, Midnight, Catppuccin (Mocha), Nordic, Mist, Sand, Custom), temalı arka plan/kart, simge stili, ayarlardaki tema kartları |
 | `MenuBar.swift` | Menü çubuğu simgesi (`MenuBarExtra`, odak sırasında kalan süre) ve paneli: gün, odak, müzik, görevler, hızlı düğmeler, uygulamalar |
-| `Pet.swift` | Masaüstünde dolaşan evcil hayvan (`PetController`, 4 figür: Cat, Dog, Panda, Chick; `Resources/Pets/*.png`), ayarlar → Pet |
+| `Pet.swift` | Masaüstünde dolaşan evcil hayvan (`PetController`, 5 figür: Cat, Dog, Panda, Chick, Hayko; `Resources/Pets/*.png`), ayarlar → Pet |
 | `Notifications.swift` | Web bildirimlerini macOS bildirimine çeviren köprü (`Notification` yerine geçen betik + `UNUserNotificationCenter`) |
 
 Veri: `~/Library/Application Support/Hub/apps.json`, `planner.json` ve `icons/`. Ayarlar: `UserDefaults` (`studio.busune.hub`). Web oturumları: `WKWebsiteDataStore.default()` (tüm web uygulamaları tek profil paylaşır; bir Google girişi hepsinde geçerli).
@@ -72,14 +72,14 @@ Veri: `~/Library/Application Support/Hub/apps.json`, `planner.json` ve `icons/`.
 
 ## Derleme ve imzalama
 ```bash
-./scripts/build-app.sh          # build/Hub.app üretir
-open build/Hub.app
+./scripts/build-app.sh          # build/Unipane.app üretir
+open build/Unipane.app
 ```
 - Script imza kimliğini şu sırayla seçer: `Apple Development: …` → `Hub Local Signing` (kendinden imzalı) → ad-hoc.
 - **Apple Development (Team ID'li) imza şart sayılır:** Team ID olmadan macOS her derlemeyi farklı uygulama sayar; Erişilebilirlik izni ve keychain ("Hub WebCrypto Master Key") her derlemeden sonra yeniden sorulur.
 - Sertifika zinciri için Apple WWDR G3 ara sertifikası keychain'de olmalı.
-- Çalışan Hub'ı yeniden başlatmak: `pkill -f "Hub.app/Contents/MacOS/Hub"; open build/Hub.app`.
-- `log` zsh'ta başka bir şeye bağlı olabilir; sistem logu için `/usr/bin/log show --predicate 'process == "Hub"'`.
+- Çalışan Hub'ı yeniden başlatmak: `pkill -f "Unipane.app/Contents/MacOS/Unipane"; open build/Unipane.app`.
+- `log` zsh'ta başka bir şeye bağlı olabilir; sistem logu için `/usr/bin/log show --predicate 'process == "Unipane"'`.
 
 - **Kısayollar:** Gerçek ⌘Tab sistemin; Hub'ınki ⌥Tab (⌘Tab gibi: ⌥ basılıyken Tab/⇧Tab, bırakınca geçer, ⌥Esc vazgeçer) ve ⌥⌘1…9. Carbon hot key'leri native uygulama öndeyken de çalışır ve ek izin istemez; ⌥'nin bırakılması `NSEvent.modifierFlags` 60 Hz yoklanarak anlaşılır. Ayarlardan kapatılabilir.
 - **Bildirimler:** Gömülü WebKit'te `Notification` çalışmıyor; her sayfaya belge başında bir betik `window.Notification`, `ServiceWorkerRegistration.showNotification` ve izin sorgusunu "granted" olarak değiştirip `hubNotification` mesajıyla Hub'a iletir. Hub `UNUserNotificationCenter` ile gösterir (servis simgesi ek olarak), tıklanınca servisi öne alır ve sayfanın `onclick`'ini çağırır. Servis o an öndeyse bildirim gösterilmez. Service worker'ın kendi içinden gönderdiği bildirimler yakalanamaz.
@@ -110,6 +110,14 @@ open build/Hub.app
 - **Sürekli animasyon yok:** Boşta ekranı yeniden çizdiren hiçbir animasyon bırakılmaz (`repeatForever`, `.repeating` sembol efekti, her saniye tetiklenen `.linear(duration: 1)` geçişi). Fincan nabzı, saatin saniye çizgisi ve odak halkasının yumuşak dolması Hub'ı boşta %20 işlemcide tutuyordu; adım adım güncellenince %2,5'e indi. Müzik çubuğundaki ekolayzır kaldırıldı, ilerleme çubuğu saniyede bir adım atar: kare başı `TimelineView` müzik çalarken tüm pencereyi yeniden yerleştirip Hub'ı %18'de tutuyordu (sonra %11).
 
 - **Evcil hayvan:** Ayrı, etkinleştirmeyen, saydam `NSPanel` (`.floating`, tüm masaüstlerinde); tıklama Hub'ı öne getirmez. Ekranın altında yürür, `CGWindowListCopyWindowInfo` ile okunan normal pencerelerin üst kenarına zıplar (izin gerekmez); üstündeki pencere kayar ya da kapanırsa düşer (0,5 sn'de bir bakılır). Hub olaylarına bağlı: biten görev ve odak besler (doygunluk saatte 4 düşer, `petFullness`/`petFedAt`), odakta laptopla oturur, şarkı başlayınca 8 sn dans eder, web bildiriminde ünlem, Mac 5 dk boştaysa uyur. Sürekli animasyon kuralı gereği 60 Hz zamanlayıcı yalnızca hareket sırasında çalışır; dururken yalnızca birkaç saniyede bir göz kırpar. Konuşma balonu ayrı, tıklanmayan bir panel. Figürler `Resources/Pets/<Ad>.png` içinde 4×2 poz sayfası (ChatGPT ile çizildi, saydam): idle, blink, walk1, walk2 / surprised, happy, sleep, work. Her poz çizimine kırpılır, hepsi aynı ölçekle aynı zemine oturtulur; `build-app.sh` klasörü pakete kopyalar.
+
+## Dağıtım (Homebrew)
+- Kurulum: `brew install --cask busune-studio/tap/unipane`; tarif `packaging/unipane.rb`, tap reposu `busune-studio/homebrew-tap` (`Casks/unipane.rb`). Güncelleme `brew upgrade`.
+- Ad "Unipane": "Hub" çok yaygın (Homebrew'da GitHub'ın `hub` aracı, Unity/Logitech G Hub…). Görünen ad, paket ve brew adı Unipane; **bundle id `studio.busune.hub` ve veri klasörü `Application Support/Hub` bilerek değişmedi** (ayarlar, girişler, izinler, keychain kaybolmasın diye).
+- Sürüm: `scripts/release.sh <sürüm>` Info.plist sürümünü yazar, `HUB_RELEASE=1` ile Intel + Apple silicon (universal) derler, **ad-hoc imzalar** (Apple Development sertifikası kişisel e-postayı imzaya koyduğu için dağıtıma girmez), `dist/Unipane-<sürüm>.zip` ve tap'teki cask'i üretir. Zip GitHub Release'e yüklenir.
+- Developer ID / notarizasyon yok (ücretli üyelik istenmedi). Cask `postflight_steps` ile `xattr -dr com.apple.quarantine` çalıştırıp ilk açılış engelini kaldırır; ad-hoc imza yüzünden Erişilebilirlik izni güncellemeden sonra yeniden istenebilir.
+- **Gizlilik:** Repo herkese açık. Commit e-postası GitHub noreply adresi; iş e-postası hiçbir yerde görünmemeli. Kodda, belgede, ekran görüntüsünde şirket adresi, sunucu, kullanıcı verisi olmaz.
+- Belgeler: `README.md` (özet), `docs/GUIDE.md` (tüm özellikler), `docs/images/`. Ekran görüntüleri ayrı bir demo profille çekilir: uygulama kopyası farklı bundle id ile (`studio.busune.hub.demo`) imzalanınca ayarları, WebKit verisi ve veri klasörü (`Application Support/<bundle id>`) ayrılır; içine yalnızca herkese açık siteler konur. Konum (harita, YouTube ülke kodu), kişi adları/yüzleri, yüklü uygulama listesi ve pencere başlığındaki ad görüntüye girmez. ⌥Tab demoda çekilmez (gerçek uygulamanın paneli açılır).
 
 ## Bilinen sınırlar ve sıradaki fikirler
 - Birden çok penceresi olan uygulamada yalnızca ana pencere hizalanır.

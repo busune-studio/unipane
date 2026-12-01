@@ -44,7 +44,7 @@ final class LinkRouter {
             guard let own = serviceHost(item) else { return false }
             return bare == own || bare.hasSuffix("." + own)
         }
-        // Several services on one host (two TestOps apps): prefer the one whose start path the link continues.
+        // Several services on one host (two boards of one tracker): prefer the one whose start path the link continues.
         return matches.max { lhs, rhs in
             (lhs.webURL.map { url.path.hasPrefix($0.path) ? $0.path.count : -1 } ?? -1)
                 < (rhs.webURL.map { url.path.hasPrefix($0.path) ? $0.path.count : -1 } ?? -1)
@@ -101,20 +101,20 @@ struct LinkSettings: View {
 
     var body: some View {
         Section("Links") {
-            LabeledContent("Open links in Hub") {
+            LabeledContent("Open links in Unipane") {
                 if isDefault {
                     HStack {
-                        Label("Hub is the default browser", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                        Label("Unipane is the default browser", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
                         Button("Undo") { Task { await LinkRouter.restoreBrowser(); refresh() } }
                     }
                 } else {
-                    Button("Make Hub the default browser") { Task { await LinkRouter.makeDefaultBrowser(); refresh() } }
+                    Button("Make Unipane the default browser") { Task { await LinkRouter.makeDefaultBrowser(); refresh() } }
                 }
             }
             Picker("Other links open in", selection: $linkBrowser) {
                 ForEach(LinkRouter.browsers, id: \.id) { Text($0.name).tag($0.id) }
             }
-            Note("Links to a service in your sidebar (Jira, Azure DevOps, TestOps…) open in that service, wherever you click them: Teams, Outlook or a page in Hub. Everything else opens in the browser above.")
+            Note("Links to a service in your sidebar (Jira, Azure DevOps, Notion…) open in that service, wherever you click them: Teams, Outlook or a page in Unipane. Everything else opens in the browser above.")
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in refresh() }
     }

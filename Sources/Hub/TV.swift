@@ -488,7 +488,7 @@ struct TVView: View {
             showingPlayer = false
             Task { await tv.loadLibrary(mode) }
         }
-        .alert("This file can't be played in Hub", isPresented: Binding(get: { unsupported != nil }, set: { if !$0 { unsupported = nil } })) {
+        .alert("This file can't be played in Unipane", isPresented: Binding(get: { unsupported != nil }, set: { if !$0 { unsupported = nil } })) {
             if TVController.externalPlayer != nil {
                 Button("Open in \(TVController.externalPlayer?.deletingPathExtension().lastPathComponent ?? "player")") {
                     if let url = unsupported { tv.openExternally(url) }
@@ -497,7 +497,7 @@ struct TVView: View {
             Button("Cancel", role: .cancel) {}
         } message: {
             Text(TVController.externalPlayer == nil
-                 ? "It's an MKV or AVI file, which macOS can't play. Installing VLC or IINA lets Hub hand these over."
+                 ? "It's an MKV or AVI file, which macOS can't play. Installing VLC or IINA lets Unipane hand these over."
                  : "It's an MKV or AVI file, which macOS can't play.")
         }
     }
@@ -788,7 +788,7 @@ struct TVSettings: View {
                 TextField("Username", text: $username)
                 SecureField("Password", text: $password, prompt: Text(TVCredentials.password == nil ? "" : "Saved in the keychain"))
             } footer: {
-                Text("Xtream Codes login from your TV provider. The password is stored in the macOS keychain. Hub only plays the streams your provider gives you.")
+                Text("Xtream Codes login from your TV provider. The password is stored in the macOS keychain. Unipane only plays the streams your provider gives you.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
