@@ -211,7 +211,7 @@ Themes colour Unipane's own frame: the sidebar, bars and panels. Web pages and M
 
 ![The five pets](images/pets.png)
 
-A small companion lives on your desktop: Cat, Dog, Panda, Chick or Hayko. It walks along the bottom of the screen, climbs onto windows and jumps down, and falls if the window under it moves or closes. It never takes focus, and clicks on it never bring Unipane forward.
+A small companion lives on your desktop: Cat, Dog, Panda, Chick, Hayko or Beetles, a four-piece band that walks, jams and naps together. It walks along the bottom of the screen, climbs onto windows and jumps down, and falls if the window under it moves or closes. It never takes focus, and clicks on it never bring Unipane forward.
 
 It also follows your day:
 

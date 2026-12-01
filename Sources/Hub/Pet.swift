@@ -3,7 +3,7 @@ import Combine
 import SwiftUI
 
 enum PetFigure: String, CaseIterable, Identifiable {
-    case cat, dog, panda, chick, hayko
+    case cat, dog, panda, chick, hayko, beetles
 
     var id: String { rawValue }
     var label: String { rawValue.capitalized }
@@ -824,7 +824,7 @@ struct PetSettings: View {
                 TextField("Name", text: $name)
             }
             Section("Look") {
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 5), spacing: 10) {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 6), spacing: 10) {
                     ForEach(choices, id: \.tag) { item in
                         Button { figure = item.tag } label: {
                             VStack(spacing: 4) {

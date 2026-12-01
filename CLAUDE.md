@@ -53,7 +53,7 @@ flowchart TD
 | `TV.swift` | Canlı TV: Xtream Codes istemcisi (`TVController`), kanal listesi ve oynatıcı (`TVView`), ayarlar sekmesi; şifre anahtar zincirinde |
 | `Theme.swift` | Temalar (`HubTheme`: System, Dim, Midnight, Catppuccin (Mocha), Nordic, Mist, Sand, Custom), temalı arka plan/kart, simge stili, ayarlardaki tema kartları |
 | `MenuBar.swift` | Menü çubuğu simgesi (`MenuBarExtra`, odak sırasında kalan süre) ve paneli: gün, odak, müzik, görevler, hızlı düğmeler, uygulamalar |
-| `Pet.swift` | Masaüstünde dolaşan evcil hayvan (`PetController`, 5 figür: Cat, Dog, Panda, Chick, Hayko; `Resources/Pets/*.png`), ayarlar → Pet |
+| `Pet.swift` | Masaüstünde dolaşan evcil hayvan (`PetController`, 6 figür: Cat, Dog, Panda, Chick, Hayko, Beetles; `Resources/Pets/*.png`), ayarlar → Pet |
 | `Notifications.swift` | Web bildirimlerini macOS bildirimine çeviren köprü (`Notification` yerine geçen betik + `UNUserNotificationCenter`) |
 
 Veri: `~/Library/Application Support/Hub/apps.json`, `planner.json` ve `icons/`. Ayarlar: `UserDefaults` (`studio.busune.hub`). Web oturumları: `WKWebsiteDataStore.default()` (tüm web uygulamaları tek profil paylaşır; bir Google girişi hepsinde geçerli).
