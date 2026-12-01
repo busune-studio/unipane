@@ -13,7 +13,8 @@ struct ContentView: View {
                 TopBar()
                 HStack(spacing: 8) {
                     ZStack {
-                        WebStage(sessions: model.liveSessions, selected: model.currentSession)
+                        WebStage(sessions: model.liveSessions, selected: model.currentSession,
+                                 position: model.apps.firstIndex { $0.id == model.selectedID })
                         if model.tvOpened {
                             TVView(tv: model.tv)
                                 .background(ThemedCard())
@@ -446,6 +447,8 @@ struct NavBar: View {
 struct WebStage: NSViewRepresentable {
     let sessions: [WebSession]
     let selected: WebSession?
+    // Place of the selected app in the sidebar, so a switch slides in from the direction of travel.
+    let position: Int?
 
     func makeNSView(context: Context) -> NSView {
         let container = StageView()
@@ -468,8 +471,32 @@ struct WebStage: NSViewRepresentable {
         }
     }
 
+    // A short slide and fade, like turning to the next slide; Reduce Motion keeps only the fade.
+    static func slideIn(_ view: NSView, fromBelow: Bool) {
+        view.wantsLayer = true
+        guard let layer = view.layer else { return }
+        let fade = CABasicAnimation(keyPath: "opacity")
+        fade.fromValue = 0.0
+        fade.toValue = 1.0
+        var animations: [CAAnimation] = [fade]
+        if !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            let slide = CABasicAnimation(keyPath: "transform.translation.y")
+            // Layer coordinates point up even for flipped views: a negative offset starts the page lower on screen.
+            slide.fromValue = fromBelow ? -22.0 : 22.0
+            slide.toValue = 0.0
+            animations.append(slide)
+        }
+        let group = CAAnimationGroup()
+        group.animations = animations
+        group.duration = 0.24
+        group.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.9, 0.25, 1)
+        layer.add(group, forKey: "hubSwitch")
+    }
+
     final class Coordinator {
         weak var current: NSView?
+        weak var shown: NSView?
+        var lastPosition: Int?
     }
 
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -477,6 +504,8 @@ struct WebStage: NSViewRepresentable {
     func updateNSView(_ container: NSView, context: Context) {
         let view = selected?.webView
         context.coordinator.current = view
+        let previousPosition = context.coordinator.lastPosition
+        context.coordinator.lastPosition = position
         // Every live session sits in the window so pages kept awake keep running (title badges, notifications).
         for session in sessions where session.webView.superview !== container && session !== selected {
             session.webView.frame = container.bounds
@@ -492,7 +521,12 @@ struct WebStage: NSViewRepresentable {
             view.isHidden = false
             container.addSubview(view, positioned: .above, relativeTo: nil)
             DispatchQueue.main.async { view.window?.makeFirstResponder(view) }
+            if view !== context.coordinator.shown, UserDefaults.standard.bool(forKey: SettingsKey.switchAnimation) {
+                let down = (position ?? 0) >= (previousPosition ?? -1)
+                Self.slideIn(view, fromBelow: down)
+            }
         }
+        context.coordinator.shown = view
         // Hiding a page right away cancels a picture in picture request it just received, so outgoing pages stay visible behind the new one for a moment.
         // Only Hub's own pages: anything else in here (Web Inspector) is WebKit's to show and hide.
         let coordinator = context.coordinator

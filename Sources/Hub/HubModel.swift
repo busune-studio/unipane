@@ -262,7 +262,11 @@ final class HubModel: ObservableObject {
         selectedID = id
         if let previous, previous.isNative, previous.id != id { native.hide(previous) }
         if item.isNative {
-            native.show(item)
+            // Native windows can't fade; they slide in the direction of travel like web pages do.
+            let from = previous.flatMap { prev in apps.firstIndex { $0.id == prev.id } }
+            let to = apps.firstIndex { $0.id == id }
+            let slide = previous?.id != id && UserDefaults.standard.bool(forKey: SettingsKey.switchAnimation)
+            native.show(item, slideFromBelow: slide ? (to ?? 0) >= (from ?? -1) : nil)
         } else {
             native.release()
             NSApp.activate()

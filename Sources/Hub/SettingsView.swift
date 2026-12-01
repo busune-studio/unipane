@@ -26,10 +26,12 @@ enum SettingsKey {
     static let clockSeconds = "clockSeconds"
     static let clockDate = "clockDate"
     static let linkBrowser = "linkBrowser"
+    static let switchAnimation = "switchAnimation"
 
     static func registerDefaults() {
         UserDefaults.standard.register(defaults: [
             appearance: "system",
+            switchAnimation: true,
             accent: AccentPalette.system.rawValue,
             autoPiP: true,
             musicBar: true,
@@ -278,6 +280,7 @@ private struct AppearanceSettings: View {
     @AppStorage(SettingsKey.theme) private var theme = "system"
     @AppStorage(SettingsKey.iconStyle) private var iconStyle = IconStyle.color.rawValue
     @AppStorage(SettingsKey.menuBarIcon) private var menuBarIcon = true
+    @AppStorage(SettingsKey.switchAnimation) private var switchAnimation = true
     @ViewState private var launchAtLogin = SMAppService.mainApp.status == .enabled
     @ViewState private var loginError: String?
 
@@ -304,6 +307,7 @@ private struct AppearanceSettings: View {
                 .onChange(of: appearance) { SettingsKey.applyAppearance() }
                 .disabled(theme != "system")
                 Toggle("Show Hub in the menu bar", isOn: $menuBarIcon)
+                Toggle("Slide between web services when switching", isOn: $switchAnimation)
             }
             ClockSettings()
             Section {

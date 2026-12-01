@@ -116,6 +116,37 @@ final class NativeAppHost: ObservableObject {
         return true
     }
 
+    // Native windows can't fade, so they slide a little into place instead: the window is put at the start of the
+    // slide before it is unhidden (otherwise it shows at its old place first), then eased in over a quarter second.
+    private func prepareSlide(_ app: NSRunningApplication, fromBelow: Bool) -> (window: AXUIElement, target: CGPoint, distance: CGFloat)? {
+        guard isTrusted, let target = axOrigin(),
+              let window = Self.mainWindow(of: AXUIElementCreateApplication(app.processIdentifier)) else { return nil }
+        let distance: CGFloat = fromBelow ? 22 : -22
+        var start = CGPoint(x: target.x, y: target.y + distance)
+        if let value = AXValueCreate(.cgPoint, &start) {
+            AXUIElementSetAttributeValue(window, kAXPositionAttribute as CFString, value)
+        }
+        // Some apps (Chrome) apply moves later and out of step, and the slide stutters; those just appear in place.
+        var current: CFTypeRef?
+        var applied = CGPoint(x: -1, y: -1)
+        if AXUIElementCopyAttributeValue(window, kAXPositionAttribute as CFString, &current) == .success, let current {
+            AXValueGetValue(current as! AXValue, .cgPoint, &applied)
+        }
+        guard abs(applied.y - start.y) < 1, abs(applied.x - start.x) < 1 else { return nil }
+        return (window, target, distance)
+    }
+
+    private func runSlide(_ slide: (window: AXUIElement, target: CGPoint, distance: CGFloat), app: NSRunningApplication, for itemID: UUID) async {
+        app.activate()
+        let steps = 14
+        for step in 1...steps {
+            guard active?.id == itemID else { return }
+            try? await Task.sleep(for: .milliseconds(17))
+            let eased = 1 - pow(1 - Double(step) / Double(steps), 3)
+            mover.move(slide.window, to: CGPoint(x: slide.target.x, y: slide.target.y + slide.distance * (1 - eased)))
+        }
+    }
+
     private func axOrigin() -> CGPoint? {
         guard contentFrame.width > 0, let primary = NSScreen.screens.first else { return nil }
         let inset = max(0, UserDefaults.standard.double(forKey: SettingsKey.nativeInset))
@@ -124,7 +155,7 @@ final class NativeAppHost: ObservableObject {
         return CGPoint(x: frame.minX, y: primary.frame.height - frame.maxY)
     }
 
-    func show(_ item: HubItem) {
+    func show(_ item: HubItem, slideFromBelow: Bool? = nil) {
         guard case .native(let bundleID, let path) = item.kind else { return }
         pendingActivation?.cancel()
         active = item
@@ -136,7 +167,9 @@ final class NativeAppHost: ObservableObject {
                 return
             }
             guard active?.id == item.id else { return }
+            let slide = slideFromBelow.flatMap { prepareSlide(app, fromBelow: $0) }
             setHidden(app, false)
+            if let slide { await runSlide(slide, app: app, for: item.id) }
             app.activate()
             await align(app, retries: 30, for: item.id)
         }
