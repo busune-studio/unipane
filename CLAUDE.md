@@ -53,6 +53,7 @@ flowchart TD
 | `TV.swift` | Canlı TV: Xtream Codes istemcisi (`TVController`), kanal listesi ve oynatıcı (`TVView`), ayarlar sekmesi; şifre anahtar zincirinde |
 | `Theme.swift` | Temalar (`HubTheme`: System, Dim, Midnight, Catppuccin (Mocha), Nordic, Mist, Sand, Custom), temalı arka plan/kart, simge stili, ayarlardaki tema kartları |
 | `MenuBar.swift` | Menü çubuğu simgesi (`MenuBarExtra`, odak sırasında kalan süre) ve paneli: gün, odak, müzik, görevler, hızlı düğmeler, uygulamalar |
+| `Pet.swift` | Masaüstünde dolaşan evcil hayvan (`PetController`, 4 figür: Cat, Dog, Panda, Chick; `Resources/Pets/*.png`), ayarlar → Pet |
 | `Notifications.swift` | Web bildirimlerini macOS bildirimine çeviren köprü (`Notification` yerine geçen betik + `UNUserNotificationCenter`) |
 
 Veri: `~/Library/Application Support/Hub/apps.json`, `planner.json` ve `icons/`. Ayarlar: `UserDefaults` (`studio.busune.hub`). Web oturumları: `WKWebsiteDataStore.default()` (tüm web uygulamaları tek profil paylaşır; bir Google girişi hepsinde geçerli).
@@ -106,7 +107,9 @@ open build/Hub.app
 
 - **Geçiş animasyonu:** Uygulama değiştirirken yeni ekran kenar çubuğundaki yöne göre (aşağıdaki uygulama aşağıdan) 22 pt kayarak gelir. Web sayfası `CAAnimationGroup` ile 0,24 sn kayıp belirir (Reduce Motion'da yalnızca belirir); katman koordinatı çevrilmiş görünümlerde de yukarı doğrudur, bu yüzden aşağıdan gelmek için ofset negatif. Native pencere saydamlaştırılamaz, AX ile kaydırılır: önce başlangıç noktasına konup sonra gösterilir (yoksa eski yerinde bir an görünüyordu). Konumu hemen uygulamayan uygulamada (geri okunan konum farklıysa) kayma atlanır. Chrome adımları geç işlediği için onda kayma daha basamaklı. Ayarlar → Appearance'tan kapatılır.
 
-- **Sürekli animasyon yok:** Boşta ekranı yeniden çizdiren hiçbir animasyon bırakılmaz (`repeatForever`, `.repeating` sembol efekti, her saniye tetiklenen `.linear(duration: 1)` geçişi). Fincan nabzı, saatin saniye çizgisi ve odak halkasının yumuşak dolması Hub'ı boşta %20 işlemcide tutuyordu; adım adım güncellenince %2,5'e indi.
+- **Sürekli animasyon yok:** Boşta ekranı yeniden çizdiren hiçbir animasyon bırakılmaz (`repeatForever`, `.repeating` sembol efekti, her saniye tetiklenen `.linear(duration: 1)` geçişi). Fincan nabzı, saatin saniye çizgisi ve odak halkasının yumuşak dolması Hub'ı boşta %20 işlemcide tutuyordu; adım adım güncellenince %2,5'e indi. Müzik çubuğundaki ekolayzır kaldırıldı, ilerleme çubuğu saniyede bir adım atar: kare başı `TimelineView` müzik çalarken tüm pencereyi yeniden yerleştirip Hub'ı %18'de tutuyordu (sonra %11).
+
+- **Evcil hayvan:** Ayrı, etkinleştirmeyen, saydam `NSPanel` (`.floating`, tüm masaüstlerinde); tıklama Hub'ı öne getirmez. Ekranın altında yürür, `CGWindowListCopyWindowInfo` ile okunan normal pencerelerin üst kenarına zıplar (izin gerekmez); üstündeki pencere kayar ya da kapanırsa düşer (0,5 sn'de bir bakılır). Hub olaylarına bağlı: biten görev ve odak besler (doygunluk saatte 4 düşer, `petFullness`/`petFedAt`), odakta laptopla oturur, şarkı başlayınca 8 sn dans eder, web bildiriminde ünlem, Mac 5 dk boştaysa uyur. Sürekli animasyon kuralı gereği 60 Hz zamanlayıcı yalnızca hareket sırasında çalışır; dururken yalnızca birkaç saniyede bir göz kırpar. Konuşma balonu ayrı, tıklanmayan bir panel. Figürler `Resources/Pets/<Ad>.png` içinde 4×2 poz sayfası (ChatGPT ile çizildi, saydam): idle, blink, walk1, walk2 / surprised, happy, sleep, work. Her poz çizimine kırpılır, hepsi aynı ölçekle aynı zemine oturtulur; `build-app.sh` klasörü pakete kopyalar.
 
 ## Bilinen sınırlar ve sıradaki fikirler
 - Birden çok penceresi olan uygulamada yalnızca ana pencere hizalanır.

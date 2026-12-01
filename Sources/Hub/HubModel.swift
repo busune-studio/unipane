@@ -59,6 +59,7 @@ final class HubModel: ObservableObject {
     let keepAwake = KeepAwake()
     let phone = PhoneHost()
     let tv = TVController()
+    let pet = PetController()
     // TV is a surface of its own, not an app in the list: it takes the middle while showing.
     @Published private(set) var tvShowing = false
     // The TV view stays mounted once opened, so its player layer exists for Picture in Picture after switching away.
@@ -149,6 +150,7 @@ final class HubModel: ObservableObject {
             MainActor.assumeIsolated { self?.maintain() }
         }
         maintain()
+        pet.attach(self)
     }
 
     // The music bar is for music only; video sites like YouTube are handled by PiP instead.

@@ -376,8 +376,6 @@ struct MusicBar: View {
                 .buttonStyle(.plain)
                 .help("Open \(now.source.displayName)")
 
-                Equalizer(isPlaying: now.isPlaying)
-
                 ZStack(alignment: .leading) {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(now.title).font(.system(size: 12, weight: .semibold)).lineLimit(1)
@@ -522,27 +520,6 @@ struct HoverButtonStyle: ButtonStyle {
     }
 }
 
-private struct Equalizer: View {
-    let isPlaying: Bool
-
-    var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 20, paused: !isPlaying)) { context in
-            let t = context.date.timeIntervalSinceReferenceDate
-            HStack(alignment: .bottom, spacing: 2) {
-                ForEach(0..<4, id: \.self) { bar in
-                    let i = Double(bar)
-                    let wave = abs(sin(t * (5.3 + i * 1.7) + i) * 0.6 + sin(t * (2.9 + i * 0.8) + i * 2.1) * 0.4)
-                    Capsule()
-                        .fill(.tint)
-                        .frame(width: 2.5, height: 14 * (isPlaying ? 0.25 + 0.75 * wave : 0.2))
-                }
-            }
-            .frame(width: 17, height: 14, alignment: .bottom)
-        }
-        .opacity(isPlaying ? 1 : 0.5)
-    }
-}
-
 private struct ProgressScrubber: View {
     let now: NowPlaying
     let onSeek: (Double) -> Void
@@ -550,7 +527,7 @@ private struct ProgressScrubber: View {
     @ViewState private var dragFraction: Double?
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 15, paused: !now.isPlaying || dragFraction != nil)) { context in
+        TimelineView(.periodic(from: .now, by: now.isPlaying && dragFraction == nil ? 1 : 3600)) { context in
             let live = now.position(at: context.date)
             let fraction = dragFraction ?? (now.duration > 0 ? min(1, live / now.duration) : 0)
             let active = hovering || dragFraction != nil

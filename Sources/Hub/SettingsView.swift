@@ -27,6 +27,17 @@ enum SettingsKey {
     static let clockDate = "clockDate"
     static let linkBrowser = "linkBrowser"
     static let switchAnimation = "switchAnimation"
+    static let petOn = "petOn"
+    static let petName = "petName"
+    static let petFigure = "petFigure"
+    static let petSize = "petSize"
+    static let petActivity = "petActivity"
+    static let petClimb = "petClimb"
+    static let petFocusStill = "petFocusStill"
+    static let petSleeps = "petSleeps"
+    static let petBubbles = "petBubbles"
+    static let petFullness = "petFullness"
+    static let petFedAt = "petFedAt"
 
     static func registerDefaults() {
         UserDefaults.standard.register(defaults: [
@@ -50,6 +61,15 @@ enum SettingsKey {
             customAccent: 0x5B8DEF,
             iconStyle: IconStyle.color.rawValue,
             menuBarIcon: true,
+            petOn: true,
+            petName: "Mochi",
+            petFigure: PetFigure.cat.rawValue,
+            petSize: PetSize.medium.rawValue,
+            petActivity: PetActivity.normal.rawValue,
+            petClimb: true,
+            petFocusStill: true,
+            petSleeps: true,
+            petBubbles: true,
         ])
     }
 
@@ -142,7 +162,7 @@ private struct AccentSwatches: View {
 
 // System Settings style: a sidebar of coloured icons, one pane per topic.
 enum SettingsPane: String, CaseIterable, Identifiable {
-    case appearance, shortcuts, today, notifications, web, mac, awake, apps, music, tv
+    case appearance, shortcuts, today, notifications, web, mac, awake, apps, music, tv, pet
 
     var id: String { rawValue }
 
@@ -158,6 +178,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .apps: "Apps"
         case .music: "Music"
         case .tv: "TV"
+        case .pet: "Pet"
         }
     }
 
@@ -173,6 +194,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .apps: "square.grid.2x2.fill"
         case .music: "music.note"
         case .tv: "tv.fill"
+        case .pet: "pawprint.fill"
         }
     }
 
@@ -188,6 +210,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .apps: .teal
         case .music: .pink
         case .tv: .cyan
+        case .pet: .green
         }
     }
 }
@@ -205,7 +228,7 @@ struct SettingsView: View {
                     ForEach([SettingsPane.web, .mac, .awake]) { row($0) }
                 }
                 Section {
-                    ForEach([SettingsPane.apps, .music, .tv]) { row($0) }
+                    ForEach([SettingsPane.apps, .music, .tv, .pet]) { row($0) }
                 }
             }
             .navigationSplitViewColumnWidth(200)
@@ -243,6 +266,7 @@ struct SettingsView: View {
         case .apps: AppsSettings()
         case .music: MusicSettings()
         case .tv: TVSettings()
+        case .pet: PetSettings()
         }
     }
 }

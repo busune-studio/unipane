@@ -204,6 +204,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
             held.append(item.name)
             return
         }
+        model?.pet.notice()
 
         let content = UNMutableNotificationContent()
         content.title = note.title.isEmpty ? item.name : note.title
