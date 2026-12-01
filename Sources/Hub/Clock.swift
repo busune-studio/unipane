@@ -57,7 +57,7 @@ struct TopBarClock: View {
                             .font(.system(size: 15, weight: .bold, design: .rounded))
                             .foregroundStyle(.tint)
                             .opacity(second % 2 == 0 ? 1 : 0.25)
-                            .animation(.easeInOut(duration: 0.4), value: second)
+                            .animation(.easeInOut(duration: 0.15), value: second)
                             .offset(y: -1)
                         digits(ClockText.minute(now))
                         if showSeconds {
@@ -98,7 +98,6 @@ struct TopBarClock: View {
                         Capsule().fill(.tint.opacity(0.7))
                             .frame(width: max(2, (geo.size.width - 16) * Double(second) / 59), height: 1.5)
                             .offset(x: 8)
-                            .animation(.linear(duration: 1), value: second)
                     }
                     .frame(height: 1.5)
                     .padding(.bottom, 2)

@@ -188,7 +188,6 @@ struct FocusControl: View {
                         .trim(from: 0, to: 1 - remaining / total)
                         .stroke(color, style: StrokeStyle(lineWidth: 3, lineCap: .round))
                         .rotationEffect(.degrees(-90))
-                        .animation(.linear(duration: 1), value: remaining)
                     Image(systemName: focus.phase.isBreak ? "cup.and.saucer.fill" : "brain.head.profile")
                         .font(.system(size: 11))
                         .foregroundStyle(color)

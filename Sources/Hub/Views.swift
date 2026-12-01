@@ -270,7 +270,7 @@ struct SidebarClock: View {
                             }
                         }
                         .opacity(second % 2 == 0 ? 1 : 0.25)
-                        .animation(.easeInOut(duration: 0.4), value: second)
+                        .animation(.easeInOut(duration: 0.15), value: second)
                         .frame(height: 6)
                         digits(ClockText.minute(now))
                     }
@@ -286,8 +286,7 @@ struct SidebarClock: View {
                             Capsule().fill(.tint.opacity(0.7))
                                 .frame(width: max(2, (geo.size.width - 16) * Double(second) / 59), height: 2)
                                 .offset(x: 8)
-                                .animation(.linear(duration: 1), value: second)
-                        }
+                            }
                         .frame(height: 2)
                         .padding(.bottom, 3)
                     }

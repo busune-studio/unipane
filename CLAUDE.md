@@ -106,6 +106,8 @@ open build/Hub.app
 
 - **Geçiş animasyonu:** Uygulama değiştirirken yeni ekran kenar çubuğundaki yöne göre (aşağıdaki uygulama aşağıdan) 22 pt kayarak gelir. Web sayfası `CAAnimationGroup` ile 0,24 sn kayıp belirir (Reduce Motion'da yalnızca belirir); katman koordinatı çevrilmiş görünümlerde de yukarı doğrudur, bu yüzden aşağıdan gelmek için ofset negatif. Native pencere saydamlaştırılamaz, AX ile kaydırılır: önce başlangıç noktasına konup sonra gösterilir (yoksa eski yerinde bir an görünüyordu). Konumu hemen uygulamayan uygulamada (geri okunan konum farklıysa) kayma atlanır. Chrome adımları geç işlediği için onda kayma daha basamaklı. Ayarlar → Appearance'tan kapatılır.
 
+- **Sürekli animasyon yok:** Boşta ekranı yeniden çizdiren hiçbir animasyon bırakılmaz (`repeatForever`, `.repeating` sembol efekti, her saniye tetiklenen `.linear(duration: 1)` geçişi). Fincan nabzı, saatin saniye çizgisi ve odak halkasının yumuşak dolması Hub'ı boşta %20 işlemcide tutuyordu; adım adım güncellenince %2,5'e indi.
+
 ## Bilinen sınırlar ve sıradaki fikirler
 - Birden çok penceresi olan uygulamada yalnızca ana pencere hizalanır.
 - Hub dışına ⌘Tab ile geçince otomatik PiP yok (yalnızca Hub içi sekme geçişi).

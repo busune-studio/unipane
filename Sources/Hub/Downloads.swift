@@ -183,7 +183,6 @@ struct KeepAwakeButton: View {
                     Image(systemName: awake.isOn ? "cup.and.heat.waves.fill" : "cup.and.saucer")
                         .font(.system(size: 14, weight: .medium))
                         .contentTransition(.symbolEffect(.replace))
-                        .symbolEffect(.pulse, options: .repeating.speed(0.4), isActive: awake.isOn)
                     if let until = awake.until {
                         Text(Self.left(until.timeIntervalSince(context.date)))
                             .font(.system(size: 9, weight: .semibold))
