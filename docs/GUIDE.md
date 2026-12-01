@@ -43,6 +43,10 @@ A workday runs on a few apps: mail, chat, a ticket tracker, a calendar, maybe an
 3. If you add a Mac app, Unipane asks for **Accessibility** access. Turn Unipane on in **System Settings → Privacy & Security → Accessibility** (*Device Control and Data Access* on newer macOS). Web services need no permission.
 4. If you use the music bar, approve macOS's prompt to let Unipane control Spotify or Music.
 
+No licence key, account or sign-up is needed.
+
+Unipane from Homebrew is signed ad-hoc rather than with an Apple Developer ID, so macOS treats each update as a slightly different app. After an update it may ask once more for Accessibility access, and once for keychain access to "Unipane WebCrypto Master Key" (a key WebKit creates itself, as Safari does, for sites that store encrypted data). Allow both; choose **Always Allow** for the keychain.
+
 Update with `brew upgrade --cask unipane`. Remove with `brew uninstall --cask unipane`; add `--zap` to delete your settings and website data too.
 
 ## The window

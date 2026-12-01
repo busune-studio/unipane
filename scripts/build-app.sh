@@ -40,4 +40,11 @@ elif [[ -z "$HASH" ]] || ! codesign --force --keychain "$LOGIN_KEYCHAIN" --sign 
   codesign --force --sign - "$APP"
 fi
 
+# Local builds also replace the copy in /Applications, which is the one that runs and holds the permissions.
+if [[ -z "${HUB_RELEASE:-}" ]]; then
+  rm -rf /Applications/Unipane.app
+  ditto "$APP" /Applications/Unipane.app
+  APP=/Applications/Unipane.app
+fi
+
 echo "$APP"

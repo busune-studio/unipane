@@ -22,7 +22,7 @@ brew upgrade --cask unipane
 
 Requires macOS 15 Sequoia or later, on Apple silicon or Intel. On first launch, allow Unipane under **System Settings → Privacy & Security → Accessibility** so it can place Mac apps (the section is called *Device Control and Data Access* on newer macOS).
 
-Unipane is not notarized by Apple; the cask clears the download quarantine so it opens normally.
+No licence key or account. Unipane is not notarized by Apple; the cask clears the download quarantine so it opens normally. After an update macOS may ask again for Accessibility and for keychain access (choose **Always Allow**).
 
 ## What's inside
 

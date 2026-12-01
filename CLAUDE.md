@@ -72,13 +72,13 @@ Veri: `~/Library/Application Support/Hub/apps.json`, `planner.json` ve `icons/`.
 
 ## Derleme ve imzalama
 ```bash
-./scripts/build-app.sh          # build/Unipane.app üretir
-open build/Unipane.app
+./scripts/build-app.sh          # build/Unipane.app üretir, /Applications/Unipane.app'i de günceller
+open /Applications/Unipane.app
 ```
 - Script imza kimliğini şu sırayla seçer: `Apple Development: …` → `Hub Local Signing` (kendinden imzalı) → ad-hoc.
 - **Apple Development (Team ID'li) imza şart sayılır:** Team ID olmadan macOS her derlemeyi farklı uygulama sayar; Erişilebilirlik izni ve keychain ("Hub WebCrypto Master Key") her derlemeden sonra yeniden sorulur.
 - Sertifika zinciri için Apple WWDR G3 ara sertifikası keychain'de olmalı.
-- Çalışan Hub'ı yeniden başlatmak: `pkill -f "Unipane.app/Contents/MacOS/Unipane"; open build/Unipane.app`.
+- Çalışan Hub'ı yeniden başlatmak: `pkill -f "Unipane.app/Contents/MacOS/Unipane"; open /Applications/Unipane.app`. Çalışan ve izinleri tutan kopya `/Applications`'taki; sürüm derlemesi (`HUB_RELEASE=1`) oraya dokunmaz, `build/release/`'e gider..
 - `log` zsh'ta başka bir şeye bağlı olabilir; sistem logu için `/usr/bin/log show --predicate 'process == "Unipane"'`.
 
 - **Kısayollar:** Gerçek ⌘Tab sistemin; Hub'ınki ⌥Tab (⌘Tab gibi: ⌥ basılıyken Tab/⇧Tab, bırakınca geçer, ⌥Esc vazgeçer) ve ⌥⌘1…9. Carbon hot key'leri native uygulama öndeyken de çalışır ve ek izin istemez; ⌥'nin bırakılması `NSEvent.modifierFlags` 60 Hz yoklanarak anlaşılır. Ayarlardan kapatılabilir.
