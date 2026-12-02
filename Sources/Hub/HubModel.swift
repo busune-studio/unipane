@@ -12,6 +12,7 @@ struct HubItem: Identifiable, Codable, Hashable {
     var kind: Kind
     var keepAwake: Bool?
     var notify: Bool?
+    var dividerBelow: Bool?
 
     init(id: UUID = UUID(), name: String, kind: Kind) {
         self.id = id
@@ -31,6 +32,7 @@ struct HubItem: Identifiable, Codable, Hashable {
 
     var isKeptAwake: Bool { keepAwake ?? false }
     var notificationsOn: Bool { notify ?? true }
+    var hasDividerBelow: Bool { dividerBelow ?? false }
 }
 
 private struct LegacyWebItem: Decodable {
@@ -495,6 +497,12 @@ final class HubModel: ObservableObject {
         let session = session(for: item)
         select(id)
         Task { await session.clearSiteData() }
+    }
+
+    func setDividerBelow(_ id: UUID, _ on: Bool) {
+        guard let index = apps.firstIndex(where: { $0.id == id }) else { return }
+        apps[index].dividerBelow = on ? true : nil
+        save()
     }
 
     func move(_ id: UUID, to index: Int) {

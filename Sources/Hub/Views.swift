@@ -126,14 +126,33 @@ struct Sidebar: View {
 
     // Icon (30) + padding (2 × 5) + stack spacing (10).
     private static let slot: CGFloat = 50
+    // A separator under an icon: its row spacing (6) and its own height (9).
+    private static let dividerHeight: CGFloat = 15
+
+    private func showsDivider(_ index: Int) -> Bool {
+        model.apps[index].hasDividerBelow && index < model.apps.count - 1
+    }
+
+    private func height(_ index: Int) -> CGFloat {
+        Self.slot + (showsDivider(index) ? Self.dividerHeight : 0)
+    }
 
     // While dragging, the list itself doesn't change: the dragged icon follows the pointer and the icons between
-    // its old and new place slide by one slot. The order changes once, on release, so nothing jumps under the pointer.
+    // its old and new place slide by the dragged row's height. The order changes once, on release, so nothing jumps
+    // under the pointer. A separator belongs to the icon above it and moves with it.
     private func shift(for index: Int) -> CGFloat {
-        guard let from = dragFrom, let to = dragTarget, dragging != nil else { return 0 }
-        if from < to, index > from, index <= to { return -Self.slot }
-        if to < from, index >= to, index < from { return Self.slot }
+        guard let from = dragFrom, let to = dragTarget, dragging != nil, model.apps.indices.contains(from) else { return 0 }
+        if from < to, index > from, index <= to { return -height(from) }
+        if to < from, index >= to, index < from { return height(from) }
         return 0
+    }
+
+    private func target(from: Int, translation: CGFloat) -> Int {
+        var top: CGFloat = 0
+        var tops: [CGFloat] = []
+        for index in model.apps.indices { tops.append(top); top += height(index) }
+        let center = tops[from] + height(from) / 2 + translation
+        return tops.lastIndex { $0 <= center } ?? 0
     }
 
     private func reorderGesture(for id: UUID) -> some Gesture {
@@ -143,10 +162,9 @@ struct Sidebar: View {
                     dragging = id
                     dragFrom = model.apps.firstIndex { $0.id == id }
                 }
-                guard let from = dragFrom else { return }
+                guard let from = dragFrom, model.apps.indices.contains(from) else { return }
                 dragOffset = value.translation.height
-                let steps = Int((value.translation.height / Self.slot).rounded())
-                dragTarget = min(max(0, from + steps), model.apps.count - 1)
+                dragTarget = target(from: from, translation: value.translation.height)
             }
             .onEnded { _ in
                 let target = dragTarget
@@ -163,14 +181,17 @@ struct Sidebar: View {
     var body: some View {
         VStack(spacing: 10) {
             ForEach(Array(model.apps.enumerated()), id: \.element.id) { index, app in
-                AppButton(app: app, index: index)
-                    .offset(y: dragging == app.id ? dragOffset : shift(for: index))
-                    .animation(dragging == app.id ? nil : .spring(duration: 0.25), value: dragTarget)
-                    .scaleEffect(dragging == app.id ? 1.12 : 1)
-                    .shadow(color: .black.opacity(dragging == app.id ? 0.3 : 0), radius: 6, y: 3)
-                    .zIndex(dragging == app.id ? 1 : 0)
-                    // Takes precedence over the sidebar's window drag; a plain click (no movement) still reaches the button.
-                    .highPriorityGesture(reorderGesture(for: app.id))
+                VStack(spacing: 6) {
+                    AppButton(app: app, index: index)
+                        .scaleEffect(dragging == app.id ? 1.12 : 1)
+                        .shadow(color: .black.opacity(dragging == app.id ? 0.3 : 0), radius: 6, y: 3)
+                        // Takes precedence over the sidebar's window drag; a plain click (no movement) still reaches the button.
+                        .highPriorityGesture(reorderGesture(for: app.id))
+                    if showsDivider(index) { SidebarDivider(below: app.id) }
+                }
+                .offset(y: dragging == app.id ? dragOffset : shift(for: index))
+                .animation(dragging == app.id ? nil : .spring(duration: 0.25), value: dragTarget)
+                .zIndex(dragging == app.id ? 1 : 0)
             }
             Spacer()
             if clockPlace == ClockPlace.sidebar.rawValue { SidebarClock() }
@@ -356,6 +377,8 @@ struct AppButton: View {
             }
             Button("Move up") { model.move(app.id, by: -1) }.disabled(index == 0)
             Button("Move down") { model.move(app.id, by: 1) }.disabled(index == model.apps.count - 1)
+            Toggle("Separator below", isOn: Binding(get: { app.hasDividerBelow }, set: { model.setDividerBelow(app.id, $0) }))
+                .disabled(index == model.apps.count - 1 && !app.hasDividerBelow)
             if app.webURL != nil {
                 Divider()
                 Toggle("Keep always on", isOn: Binding(get: { app.isKeptAwake }, set: { model.setKeepAwake(app.id, $0) }))
@@ -370,6 +393,23 @@ struct AppButton: View {
         var text = index < 9 ? "\(app.name)  ⌘\(index + 1)" : app.name
         if model.sleeping.contains(app.id) { text += " (asleep)" }
         return text
+    }
+}
+
+struct SidebarDivider: View {
+    @EnvironmentObject private var model: HubModel
+    let below: UUID
+
+    var body: some View {
+        Capsule()
+            .fill(.secondary.opacity(0.35))
+            .frame(width: 26, height: 1)
+            .padding(.vertical, 4)
+            .padding(.horizontal, 6)
+            .contentShape(.rect)
+            .contextMenu {
+                Button("Remove separator") { model.setDividerBelow(below, false) }
+            }
     }
 }
 

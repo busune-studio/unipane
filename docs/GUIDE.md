@@ -70,7 +70,7 @@ Click **+** and pick from the catalog (video, music, communication, productivity
 - **One sign-in for everything.** All web services share one session, so signing in to Google once signs in Gmail, Calendar, Drive and YouTube.
 - **Behaves like Safari.** Unipane identifies itself as Safari, so sites that refuse embedded browsers (Google sign-in among them) work. Netflix and other protected video play with FairPlay.
 - **Sleeping.** Services you have not used for a while are put to sleep to save memory, and wake up when you open them. A page playing music or in Picture in Picture never sleeps. Right-click a service and choose **Keep always on** for ones that must stay live, such as chat; they load when Unipane starts.
-- **Right-click a service** to turn **Keep always on** or its **Notifications** on and off, **Reload icon**, **Clear website data…** (signs out of that site and clears its storage, useful when a site misbehaves), move it up or down, or **Remove** it.
+- **Right-click a service** to turn **Keep always on** or its **Notifications** on and off, **Reload icon**, **Clear website data…** (signs out of that site and clears its storage, useful when a site misbehaves), move it up or down, add a **Separator below** it, or **Remove** it.
 - **Developer tools.** Right-click a page → **Inspect Element** opens the Web Inspector.
 - **Dark mode.** Pages follow the light or dark look of your Unipane theme.
 
@@ -93,6 +93,7 @@ This needs Accessibility access (see [Getting started](#getting-started)). If th
 - **⌥⌘1…9** from any app, even when Unipane is in the background.
 - **⌥Tab** works like ⌘Tab, for Unipane's apps: hold ⌥, tap Tab (⇧Tab goes back), release to switch. ⌥Esc cancels.
 - **Reorder** by pressing and holding an icon, then dragging it up or down. The ⌘ numbers follow the new order.
+- **Group** apps with separators: right-click an icon and turn on **Separator below**. The line moves with that icon; right-click the line to remove it.
 
 When you switch, the new app slides in from the direction of its place in the sidebar. You can turn this off under **Settings → Appearance**; with Reduce Motion on, pages simply fade in.
 
