@@ -57,7 +57,7 @@ Command Line Tools are enough (`xcode-select --install`); no Xcode project.
 
 ```bash
 ./scripts/build-app.sh
-open build/Unipane.app
+open /Applications/Unipane.app
 ```
 
 If your keychain holds an **Apple Development** certificate (a free Apple ID works: Xcode → Settings → Accounts → Manage Certificates), local builds are signed with it so permissions survive rebuilds. Otherwise they are signed ad-hoc.

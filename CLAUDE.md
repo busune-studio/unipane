@@ -72,7 +72,7 @@ Veri: `~/Library/Application Support/Hub/apps.json`, `planner.json` ve `icons/`.
 
 ## Derleme ve imzalama
 ```bash
-./scripts/build-app.sh          # build/Unipane.app üretir, /Applications/Unipane.app'i de günceller
+./scripts/build-app.sh          # derler ve /Applications/Unipane.app'e taşır (build/ içinde kopya kalmaz)
 open /Applications/Unipane.app
 ```
 - Script imza kimliğini şu sırayla seçer: `Apple Development: …` → `Hub Local Signing` (kendinden imzalı) → ad-hoc.

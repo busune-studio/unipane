@@ -40,10 +40,12 @@ elif [[ -z "$HASH" ]] || ! codesign --force --keychain "$LOGIN_KEYCHAIN" --sign 
   codesign --force --sign - "$APP"
 fi
 
-# Local builds also replace the copy in /Applications, which is the one that runs and holds the permissions.
+# Local builds move into /Applications, which is the copy that runs and holds the permissions. None stays in build/,
+# so Spotlight and Finder can't open an older second copy.
 if [[ -z "${HUB_RELEASE:-}" ]]; then
   rm -rf /Applications/Unipane.app
   ditto "$APP" /Applications/Unipane.app
+  rm -rf "$APP"
   APP=/Applications/Unipane.app
 fi
 

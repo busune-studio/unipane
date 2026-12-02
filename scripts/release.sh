@@ -13,6 +13,8 @@ sed -i '' -E "s|(<key>CFBundleShortVersionString</key><string>)[^<]*|\1$VERSION|
 sed -i '' -E "s|(<key>CFBundleVersion</key><string>)[^<]*|\1$(git rev-list --count HEAD)|" Resources/Info.plist
 
 HUB_RELEASE=1 ./scripts/build-app.sh >/dev/null
+# The installed copy gets the new version number too.
+./scripts/build-app.sh >/dev/null
 mkdir -p dist
 ZIP="dist/Unipane-$VERSION.zip"
 rm -f "$ZIP"
