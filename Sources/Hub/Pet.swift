@@ -11,6 +11,10 @@ enum PetFigure: String, CaseIterable, Identifiable {
     var sheet: URL? { Bundle.main.url(forResource: label, withExtension: "png", subdirectory: "Pets") }
     // A second 4 × 3 sheet with the newer poses (four-frame walk, listening, talking…); optional.
     var extraSheet: URL? { Bundle.main.url(forResource: "\(label)-2", withExtension: "png", subdirectory: "Pets") }
+    // A short sound played when the pet starts listening: Pets/<Name>.wav, .m4a, .mp3, .aiff or .caf; optional.
+    var sound: URL? {
+        ["wav", "m4a", "mp3", "aiff", "caf"].lazy.compactMap { Bundle.main.url(forResource: label, withExtension: $0, subdirectory: "Pets") }.first
+    }
 }
 
 enum PetSize: String, CaseIterable {
@@ -131,6 +135,8 @@ final class PetController: ObservableObject {
     private var breathTimer: Timer?
     private var gestureTimer: Timer?
     private var talkTimer: Timer?
+    // Set while the pet is listening to or thinking about a voice command; it stays in that pose.
+    private var voiceHold: PetPose?
     private var subscriptions: Set<AnyCancellable> = []
 
     private var side: CGFloat { prefs.size.points }
@@ -322,7 +328,7 @@ final class PetController: ObservableObject {
 
     private func arrived() {
         stopMotion()
-        setPose(.idle)
+        setPose(voiceHold ?? .idle)
     }
 
     private func landed(fromSpeed speed: CGFloat) {
@@ -403,7 +409,7 @@ final class PetController: ObservableObject {
 
     private func decide() {
         guard panel != nil else { return }
-        guard motion == nil, grab == nil, Date() > danceUntil else { return decide(after: 3) }
+        guard motion == nil, grab == nil, Date() > danceUntil, voiceHold == nil else { return decide(after: 3) }
         updateHunger()
 
         if shouldSleep {
@@ -433,6 +439,7 @@ final class PetController: ObservableObject {
         if look.hungry, Date().timeIntervalSince(lastHungerTalk) > 3600 {
             lastHungerTalk = Date()
             say(["I'm hungry… finish a task?", "A focus session would be tasty.", "Feed me a done task? 🍪"].randomElement()!)
+            playSound()
         }
 
         let pause = Double.random(in: prefs.activity.pause)
@@ -487,11 +494,16 @@ final class PetController: ObservableObject {
         let late = hour >= 23 || hour < 6
         let pose: PetPose = late && Bool.random() ? .yawn : [.think, .wave, .yawn, .listen, .shrug].randomElement()!
         gesture(pose, seconds: pose == .think ? 2.4 : 1.6)
+        // Now and then a sound of its own, at most every 20 minutes and not at night.
+        if !late, Double.random(in: 0..<1) < 0.15, Date().timeIntervalSince(lastIdleSound) > 1200 {
+            lastIdleSound = Date()
+            playSound()
+        }
     }
 
     // Holds a pose for a moment and goes back to standing, unless something else took over meanwhile.
     private func gesture(_ pose: PetPose, seconds: Double, then: (() -> Void)? = nil) {
-        guard motion == nil, grab == nil else { return }
+        guard motion == nil, grab == nil, voiceHold == nil else { return }
         setPose(pose)
         gestureTimer?.invalidate()
         gestureTimer = Timer.scheduledTimer(withTimeInterval: seconds, repeats: false) { [weak self] _ in
@@ -649,6 +661,7 @@ final class PetController: ObservableObject {
         UserDefaults.standard.set(value, forKey: SettingsKey.petFullness)
         UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: SettingsKey.petFedAt)
         updateHunger()
+        playSound()
     }
 
     private func updateHunger() {
@@ -658,6 +671,7 @@ final class PetController: ObservableObject {
 
 
     func tapped() {
+        if voiceHold == .listen { return model?.voice.toggle() ?? () }
         if look.pose == .sleep {
             napping = false
             sleptAt = nil
@@ -684,6 +698,8 @@ final class PetController: ObservableObject {
         }
         return lines.joined(separator: "\n")
     }
+
+    func listenFromMenu() { model?.voice.toggle() }
 
     func treat() {
         feed(8)
@@ -726,8 +742,44 @@ final class PetController: ObservableObject {
     }
 
 
-    private func say(_ text: String) {
-        guard prefs.bubbles, panel != nil else { return }
+    func voiceListening() {
+        playSound()
+        if case .walk = motion { stopMotion() }
+        napping = false
+        voiceHold = .listen
+        gestureTimer?.invalidate()
+        if motion == nil { setPose(.listen) }
+        say("Dinliyorum…", always: true)
+    }
+
+    private var currentSound: NSSound?
+    private var lastIdleSound = Date.distantPast
+
+    // The figure's own sound, or a system one if it has none; off with the Sounds setting.
+    private func playSound() {
+        guard UserDefaults.standard.bool(forKey: SettingsKey.petSounds), panel != nil else { return }
+        let sound = look.figure.sound.flatMap { NSSound(contentsOf: $0, byReference: true) } ?? NSSound(named: "Pop")
+        currentSound?.stop()
+        currentSound = sound
+        sound?.play()
+    }
+
+    func voiceHeard(_ text: String) { say(text, always: true) }
+
+    func voiceThinking() {
+        voiceHold = .think
+        if motion == nil { setPose(.think) }
+    }
+
+    func voiceReply(_ text: String) {
+        voiceHold = nil
+        if motion == nil, grab == nil { setPose(.idle) }
+        if !text.isEmpty { say(text, always: true) }
+        decide(after: 4)
+    }
+
+    private func say(_ text: String, always: Bool = false) {
+        guard prefs.bubbles || always, panel != nil else { return }
         let host = NSHostingView(rootView: PetBubble(text: text))
         let size = host.fittingSize
         host.frame = NSRect(origin: .zero, size: size)
@@ -804,6 +856,9 @@ struct PetView: View {
             .gesture(DragGesture(minimumDistance: 2).onChanged { _ in pet.dragChanged() }.onEnded { _ in pet.dragEnded() })
             .onTapGesture { pet.tapped() }
             .contextMenu {
+                if UserDefaults.standard.bool(forKey: SettingsKey.voice) {
+                    Button("Talk to me (⌥V)") { pet.listenFromMenu() }
+                }
                 Button("Give a treat 🍪") { pet.treat() }
                 Button(pet.isNapping ? "Wake up" : "Take a nap") { pet.toggleNap() }
                 Picker("Figure", selection: $figure) {
@@ -888,6 +943,9 @@ struct PetSettings: View {
     @AppStorage(SettingsKey.petFocusStill) private var focusStill = true
     @AppStorage(SettingsKey.petSleeps) private var sleeps = true
     @AppStorage(SettingsKey.petBubbles) private var bubbles = true
+    @AppStorage(SettingsKey.petSounds) private var sounds = true
+    @AppStorage(SettingsKey.voice) private var voice = true
+    @EnvironmentObject private var model: HubModel
 
     private var choices: [(tag: String, label: String, look: PetLook)] {
         PetFigure.allCases.map { ($0.rawValue, $0.label, PetLook(figure: $0)) }
@@ -933,6 +991,9 @@ struct PetSettings: View {
                 Toggle("Sit still and work while you focus", isOn: $focusStill)
                 Toggle("Nap when you step away", isOn: $sleeps)
                 Toggle("Speech bubbles", isOn: $bubbles)
+                Toggle("Sounds", isOn: $sounds)
+                Toggle("Voice commands (⌥V, in Turkish)", isOn: $voice)
+                    .onChange(of: voice) { model.switcher.applySettings() }
                 Note("Finished tasks and focus sessions feed it; on idle days it gets hungry. It dances when a song starts and perks up at new messages. Drag it anywhere, click it for your day, right-click for more.")
             }
             .disabled(!on)

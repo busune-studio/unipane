@@ -26,6 +26,8 @@ final class FocusTimer: ObservableObject {
     var onPhaseChange: ((_ from: Phase, _ to: Phase) -> Void)?
 
     private var timer: Timer?
+    // A length asked for once (a voice command); the setting is left alone.
+    private var focusOverride: TimeInterval?
     // Keeps App Nap from stretching the timer while Hub sits in the background.
     private var activity: NSObjectProtocol?
 
@@ -43,7 +45,7 @@ final class FocusTimer: ObservableObject {
         let defaults = UserDefaults.standard
         return switch phase {
         case .idle: 0
-        case .focus: Double(defaults.integer(forKey: SettingsKey.focusMinutes)) * 60
+        case .focus: focusOverride ?? Double(defaults.integer(forKey: SettingsKey.focusMinutes)) * 60
         case .shortBreak: Double(defaults.integer(forKey: SettingsKey.breakMinutes)) * 60
         case .longBreak: Double(defaults.integer(forKey: SettingsKey.breakMinutes)) * 3 * 60
         }
@@ -53,8 +55,9 @@ final class FocusTimer: ObservableObject {
         pausedRemaining ?? max(0, (endsAt ?? date).timeIntervalSince(date))
     }
 
-    func start(task: String? = nil) {
+    func start(task: String? = nil, minutes: Int? = nil) {
         self.task = task
+        focusOverride = minutes.map { Double($0) * 60 }
         begin(.focus)
     }
 
@@ -67,6 +70,7 @@ final class FocusTimer: ObservableObject {
         endsAt = nil
         pausedRemaining = nil
         task = nil
+        focusOverride = nil
         endActivity()
         if old != .idle { onPhaseChange?(old, .idle) }
     }
@@ -90,6 +94,7 @@ final class FocusTimer: ObservableObject {
 
     private func begin(_ next: Phase) {
         let old = phase
+        if next != .focus { focusOverride = nil }
         phase = next
         pausedRemaining = nil
         endsAt = Date().addingTimeInterval(duration(of: next))

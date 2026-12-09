@@ -36,6 +36,8 @@ enum SettingsKey {
     static let petFocusStill = "petFocusStill"
     static let petSleeps = "petSleeps"
     static let petBubbles = "petBubbles"
+    static let petSounds = "petSounds"
+    static let voice = "voice"
     static let petFullness = "petFullness"
     static let petFedAt = "petFedAt"
 
@@ -61,6 +63,7 @@ enum SettingsKey {
             customAccent: 0x5B8DEF,
             iconStyle: IconStyle.color.rawValue,
             menuBarIcon: true,
+            voice: true,
             petOn: true,
             petName: "Mochi",
             petFigure: PetFigure.cat.rawValue,
@@ -70,6 +73,7 @@ enum SettingsKey {
             petFocusStill: true,
             petSleeps: true,
             petBubbles: true,
+            petSounds: true,
         ])
     }
 
@@ -362,6 +366,7 @@ private struct ShortcutSettings: View {
         ("⌥N", "Today panel"),
         ("⌥I", "iPhone Mirroring"),
         ("⌥T", "TV"),
+        ("⌥V", "Talk to the pet (voice command)"),
         ("⌘1…9", "Jump to an app while Unipane is in front"),
         ("⌃⌘F", "Fill the screen"),
         ("⌃⌘P", "Picture in Picture"),

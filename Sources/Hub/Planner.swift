@@ -78,6 +78,11 @@ final class Planner: ObservableObject {
         scheduleSave()
     }
 
+    func add(title: String, due: Date?) {
+        tasks.append(PlanTask(title: title, due: due))
+        scheduleSave()
+    }
+
     func applyTime(_ id: UUID) {
         guard let index = tasks.firstIndex(where: { $0.id == id }) else { return }
         let (title, due) = PlanTask.splitTime(tasks[index].title)

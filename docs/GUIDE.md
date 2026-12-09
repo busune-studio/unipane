@@ -212,7 +212,30 @@ Themes colour Unipane's own frame: the sidebar, bars and panels. Web pages and M
 
 ![The five pets](images/pets.png)
 
-A small companion lives on your desktop: Cat, Dog, Panda, Chick or Hayko. It walks along the bottom of the screen, climbs onto windows and jumps down, and falls if the window under it moves or closes. It never takes focus, and clicks on it never bring Unipane forward.
+A small companion lives on your desktop: Cat, Dog, Panda, Chick or Hayko. It walks along the bottom of the screen, climbs onto windows and jumps down, and falls if the window under it moves or closes. While standing it breathes, and now and then it waves, yawns, thinks or shrugs. It never takes focus, and clicks on it never bring Unipane forward.
+
+### Talking to the pet
+
+Press **⌥V**, or right-click the pet and choose **Talk to me**, and speak in Turkish. The pet perks up and listens, shows what it hears, thinks for a moment, then does it and answers in its bubble. Stop talking for a second, or click the pet, to finish.
+
+| Say | It does |
+|---|---|
+| "Teams'e geç", "YouTube'u aç" | Switches to that app in the sidebar |
+| "25 dakika odak başlat", "yarım saat odaklanmam lazım", "odağı durdur" | Starts or stops a focus session |
+| "Yarın 10'da rapor görevini ekle", "akşam 6'da annemi ara diye hatırlat" | Adds a task, with its time, to Today |
+| "Bugün neler var?" | Reads your open tasks |
+| "Müzik çal", "şarkıyı geç", "önceki şarkı", "müziği durdur" | Controls the player that is open |
+| "Mac bir saat uyumasın", "uyanık tutmayı kapat" | Keep-awake |
+| "Hava nasıl?", "yarın Ankara'da yağmur var mı?" | Weather for today or tomorrow |
+| "Bugün panelini aç", "TV aç" | Opens Today or TV |
+
+Anything else is small talk: ask it a question, a word's meaning, a sum or a joke. Small talk needs macOS 26 with Apple Intelligence turned on (the Mac's language and Siri's language must match); the commands above work without it. The pet can't look things up on the internet, so it can't tell you live scores or news.
+
+Speech is turned into text on your Mac, and answers come from Apple's on-device model; no account or key is needed. Only weather questions go out: the city name, to Open-Meteo. The first time, macOS asks for the microphone and speech recognition.
+
+### Sounds
+
+Each pet has its own short sound. It plays when the pet starts listening, when it gets hungry, when it's fed, and once in a while on its own (at most every 20 minutes, never at night). Turn sounds off under Settings → Pet.
 
 It also follows your day:
 
@@ -226,7 +249,7 @@ Click it for a summary of your day, drag it anywhere, or right-click to give a t
 
 ![Pet settings](images/settings-pet.png)
 
-Under **Settings → Pet**: name, figure, size, how lively it is, whether it climbs windows, works during focus, naps, and talks.
+Under **Settings → Pet**: name, figure, size, how lively it is, whether it climbs windows, works during focus, naps, talks, makes sounds, and listens to voice commands.
 
 ## Keyboard shortcuts
 
@@ -239,6 +262,7 @@ Under **Settings → Pet**: name, figure, size, how lively it is, whether it cli
 | ⌥N | anywhere | Today panel |
 | ⌥I | anywhere | iPhone Mirroring |
 | ⌥T | anywhere | TV |
+| ⌥V | anywhere | Talk to the pet (voice command) |
 | ⌘1…9 | Unipane in front | Jump to an app |
 | ⌃⌘F | Unipane in front | Fill the screen |
 | ⌃⌘P | Unipane in front | Picture in Picture |
@@ -260,7 +284,7 @@ The system-wide shortcuts need no extra permission and can be turned off in **Se
 | Apps | Order (sets ⌘1…9), keep always on, remove |
 | Music | Source and the music bar |
 | TV | Xtream Codes login |
-| Pet | Figure, name, size, behaviour |
+| Pet | Figure, name, size, behaviour, sounds, voice commands |
 
 ## Your data
 

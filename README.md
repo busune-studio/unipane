@@ -38,7 +38,8 @@ No licence key or account. Unipane is not notarized by Apple; the cask clears th
 | **iPhone Mirroring** | Your iPhone in a slot next to your apps, with ⌥I |
 | **Live TV** | Live channels, movies and series from an Xtream Codes account you already have |
 | **Links** | Make Unipane the default browser and links to your services open in them |
-| **Around the Mac** | Menu bar panel, clock, keep-awake, fill-the-screen, themes, a desktop pet |
+| **Desktop pet** | Five pets that walk, climb windows, eat your finished tasks, make sounds and take Turkish voice commands (⌥V) |
+| **Around the Mac** | Menu bar panel, clock, keep-awake, fill-the-screen, themes |
 
 **[Read the full guide →](docs/GUIDE.md)**
 
@@ -49,7 +50,7 @@ No licence key or account. Unipane is not notarized by Apple; the cask clears th
 
 ## Privacy
 
-Unipane has no account, no server and no analytics. Everything stays on your Mac: your app list and Today panel in `~/Library/Application Support/Hub`, settings in its preferences, website sign-ins in WebKit's own store, the TV password in the macOS keychain. It talks only to the sites and apps you add.
+Unipane has no account, no server and no analytics. Everything stays on your Mac: your app list and Today panel in `~/Library/Application Support/Hub`, settings in its preferences, website sign-ins in WebKit's own store, the TV password in the macOS keychain. It talks only to the sites and apps you add. Voice commands are recognized on your Mac; asking the pet about the weather sends only the city name to Open-Meteo.
 
 ## Build from source
 
