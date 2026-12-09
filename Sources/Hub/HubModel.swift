@@ -172,6 +172,7 @@ final class HubModel: ObservableObject {
 
     private func maintain() {
         refreshNativeBadges()
+        native.checkPlacement()
         maintenanceTicks += 1
         if maintenanceTicks % 12 == 0 { sleepIdleSessions() }
     }
@@ -259,7 +260,6 @@ final class HubModel: ObservableObject {
         if let previous, previous.id != id, UserDefaults.standard.bool(forKey: SettingsKey.autoPiP) {
             sessions[previous.id]?.enterPictureInPictureIfPlaying()
         }
-        sessions[id]?.exitPictureInPictureIfActive()
         if tvShowing {
             tvShowing = false
             if UserDefaults.standard.bool(forKey: SettingsKey.autoPiP) { tv.enterPictureInPictureIfPlaying() }
@@ -271,6 +271,14 @@ final class HubModel: ObservableObject {
         // Created here rather than while the view reads currentSession, so publishing it doesn't happen during a view update.
         if item.webURL != nil { _ = session(for: item) }
         selectedID = id
+        if let session = sessions[id] {
+            // Leaving picture in picture while the page is still hidden can leave it stuck; wait until it is on screen.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+                guard self?.selectedID == id else { return }
+                session.exitPictureInPictureIfActive()
+                session.reloadIfUnresponsive()
+            }
+        }
         if let previous, previous.isNative, previous.id != id { native.hide(previous) }
         if item.isNative {
             // Native windows can't fade; they slide in the direction of travel like web pages do.

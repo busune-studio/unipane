@@ -82,30 +82,54 @@ final class WebSession: NSObject, ObservableObject {
     private enum PiPAction: String { case enter, exit, toggle }
 
     // Uses the standard Picture-in-Picture API; WebKit's private toggle ignores pages that are being switched away from.
-    // Netflix keeps its <video> inside shadow roots, so the search walks them too.
+    // Netflix keeps its <video> inside shadow roots, so the search walks them too. When the standard API refuses
+    // (WebKit can be left in a stale state after a page was hidden mid-transition), WebKit's own presentation mode is tried.
     private func pictureInPicture(_ action: PiPAction) {
         let js = """
-        if (document.pictureInPictureElement) {
-          if (action !== 'enter') await document.exitPictureInPicture();
-          return 'active';
-        }
-        if (action === 'exit') return 'none';
         const videos = [];
         const walk = (root) => {
           root.querySelectorAll('video').forEach(v => videos.push(v));
           root.querySelectorAll('*').forEach(el => { if (el.shadowRoot) walk(el.shadowRoot); });
         };
         walk(document);
-        const playing = videos.find(v => !v.paused && !v.ended && !v.muted);
-        const target = playing ?? (action === 'toggle'
-          ? videos.sort((a, b) => b.clientWidth * b.clientHeight - a.clientWidth * a.clientHeight)[0]
-          : null);
+        const current = document.pictureInPictureElement ?? videos.find(v => v.webkitPresentationMode === 'picture-in-picture');
+        if (current) {
+          if (action === 'enter') return 'active';
+          try { await document.exitPictureInPicture(); } catch (e) { current.webkitSetPresentationMode?.('inline'); }
+          return 'exited';
+        }
+        if (action === 'exit') return 'none';
+        const area = (v) => v.clientWidth * v.clientHeight;
+        const playing = videos.filter(v => !v.paused && !v.ended && !v.muted).sort((a, b) => area(b) - area(a))[0];
+        const target = playing ?? (action === 'toggle' ? videos.sort((a, b) => area(b) - area(a))[0] : null);
         if (!target) return 'no-video:' + videos.length;
         target.disablePictureInPicture = false;
-        await target.requestPictureInPicture();
-        return 'entered';
+        try {
+          await target.requestPictureInPicture();
+          return 'entered';
+        } catch (e) {
+          if (!target.webkitSupportsPresentationMode?.('picture-in-picture')) return 'failed:' + e.name;
+          target.webkitSetPresentationMode('picture-in-picture');
+          return 'fallback:' + e.name;
+        }
         """
-        webView.callAsyncJavaScript(js, arguments: ["action": action.rawValue], in: nil, in: .page)
+        webView.callAsyncJavaScript(js, arguments: ["action": action.rawValue], in: nil, in: .page) { result in
+            if case .success(let value) = result, let text = value as? String, text.hasPrefix("failed") || text.hasPrefix("fallback") {
+                NSLog("Picture in picture %@: %@", action.rawValue, text)
+            }
+        }
+    }
+
+    // A page whose content process stopped answering still shows its last frame but takes no clicks.
+    func reloadIfUnresponsive() {
+        guard !webView.isLoading else { return }
+        var answered = false
+        webView.evaluateJavaScript("1") { _, _ in answered = true }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in
+            guard let self, !answered, !self.webView.isLoading else { return }
+            NSLog("%@ stopped responding; reloading", self.name)
+            self.webView.reload()
+        }
     }
 
     func togglePictureInPicture() { pictureInPicture(.toggle) }
@@ -375,6 +399,11 @@ extension WebSession: WKNavigationDelegate {
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { fetchIcon() }
+
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        NSLog("%@ content process ended; reloading", name)
+        webView.reload()
+    }
 }
 
 extension WebSession: WKUIDelegate {

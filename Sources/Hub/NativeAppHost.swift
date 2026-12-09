@@ -21,6 +21,8 @@ final class NativeAppHost: ObservableObject {
     // (current) rather than from the window frame (which AppKit updates late during a drag).
     private var dragStart: (mouse: CGPoint, window: CGPoint)?
     private let mover = WindowMover()
+    // The window each app was first placed with. Windows an app opens later (a Teams meeting) are left where they are.
+    private var homeWindows: [UUID: AXUIElement] = [:]
 
     init() {
         let center = NotificationCenter.default
@@ -41,6 +43,12 @@ final class NativeAppHost: ObservableObject {
             if event.window === self?.hubWindow { self?.scheduleReturnAfterClick() }
             return event
         }
+        observers.append(center.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
+            // macOS moves other apps' windows itself after a display change, sometimes seconds later.
+            for delay in [0.5, 1.5, 3.0] {
+                DispatchQueue.main.asyncAfter(deadline: .now() + delay) { self?.realign() }
+            }
+        })
         if !isTrusted { watchTrust() }
     }
 
@@ -119,8 +127,8 @@ final class NativeAppHost: ObservableObject {
     // Native windows can't fade, so they slide a little into place instead: the window is put at the start of the
     // slide before it is unhidden (otherwise it shows at its old place first), then eased in over a quarter second.
     private func prepareSlide(_ app: NSRunningApplication, fromBelow: Bool) -> (window: AXUIElement, target: CGPoint, distance: CGFloat)? {
-        guard isTrusted, let target = axOrigin(),
-              let window = Self.mainWindow(of: AXUIElementCreateApplication(app.processIdentifier)) else { return nil }
+        guard isTrusted, let target = axOrigin(), let itemID = active?.id,
+              let window = hostedWindow(of: app, for: itemID) else { return nil }
         let distance: CGFloat = fromBelow ? 22 : -22
         var start = CGPoint(x: target.x, y: target.y + distance)
         if let value = AXValueCreate(.cgPoint, &start) {
@@ -175,9 +183,12 @@ final class NativeAppHost: ObservableObject {
         }
     }
 
+    // An app with another window open (a Teams meeting) isn't hidden, so that window stays on screen;
+    // the hosted window is left behind whatever takes its place.
     func hide(_ item: HubItem) {
         guard case .native(let bundleID, _) = item.kind else { return }
         let apps = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID)
+            .filter { !hasOtherWindows($0, for: item.id) }
         apps.forEach { setHidden($0, true) }
         // Some apps (Teams) bring a window back right after being hidden; check once more.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
@@ -186,10 +197,74 @@ final class NativeAppHost: ObservableObject {
         }
     }
 
+    private func hasOtherWindows(_ app: NSRunningApplication, for itemID: UUID) -> Bool {
+        guard isTrusted, let home = homeWindows[itemID] else { return false }
+        return Self.windows(of: Self.element(for: app)).contains { window in
+            !CFEqual(window, home) && Self.isOpenStandardWindow(window)
+        }
+    }
+
+    private static func isOpenStandardWindow(_ window: AXUIElement) -> Bool {
+        var subrole: CFTypeRef?
+        var minimized: CFTypeRef?
+        var sizeValue: CFTypeRef?
+        AXUIElementCopyAttributeValue(window, kAXSubroleAttribute as CFString, &subrole)
+        AXUIElementCopyAttributeValue(window, kAXMinimizedAttribute as CFString, &minimized)
+        AXUIElementCopyAttributeValue(window, kAXSizeAttribute as CFString, &sizeValue)
+        var size = CGSize.zero
+        if let sizeValue { AXValueGetValue(sizeValue as! AXValue, .cgSize, &size) }
+        return subrole as? String == kAXStandardWindowSubrole as String
+            && (minimized as? Bool) != true && size.width > 200 && size.height > 150
+    }
+
+    // A hung app would otherwise hold Hub's main thread for the default six-second AX timeout.
+    private static func element(for app: NSRunningApplication) -> AXUIElement {
+        let element = AXUIElementCreateApplication(app.processIdentifier)
+        AXUIElementSetMessagingTimeout(element, 1)
+        return element
+    }
+
+    private static func windows(of app: AXUIElement) -> [AXUIElement] {
+        var windows: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(app, kAXWindowsAttribute as CFString, &windows) == .success else { return [] }
+        return windows as? [AXUIElement] ?? []
+    }
+
+    private func hostedWindow(of app: NSRunningApplication, for itemID: UUID) -> AXUIElement? {
+        let element = Self.element(for: app)
+        // A hidden app may list no windows at all; that doesn't mean the home window is gone.
+        let windows = Self.windows(of: element)
+        if let home = homeWindows[itemID], windows.isEmpty || windows.contains(where: { CFEqual($0, home) }) { return home }
+        guard let window = Self.mainWindow(of: element) else { return nil }
+        homeWindows[itemID] = window
+        return window
+    }
+
+    // Puts the window back if something else moved or resized it (a display change, the app itself).
+    func checkPlacement() {
+        guard isTrusted, follower == nil, NSEvent.pressedMouseButtons == 0, let item = active,
+              let placed = placedWindow, placed.itemID == item.id, let target = axOrigin() else { return }
+        var positionValue: CFTypeRef?
+        var sizeValue: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(placed.window, kAXPositionAttribute as CFString, &positionValue) == .success,
+              AXUIElementCopyAttributeValue(placed.window, kAXSizeAttribute as CFString, &sizeValue) == .success,
+              let positionValue, let sizeValue else { return }
+        var position = CGPoint.zero
+        var size = CGSize.zero
+        AXValueGetValue(positionValue as! AXValue, .cgPoint, &position)
+        AXValueGetValue(sizeValue as! AXValue, .cgSize, &size)
+        let inset = max(0, UserDefaults.standard.double(forKey: SettingsKey.nativeInset))
+        let expected = contentFrame.insetBy(dx: inset, dy: inset).size
+        if abs(position.x - target.x) > 2 || abs(position.y - target.y) > 2
+            || abs(size.width - expected.width) > 2 || abs(size.height - expected.height) > 2 {
+            place(placed.window, resize: true)
+        }
+    }
+
     // NSRunningApplication.hide()/unhide() are ignored by some apps (Safari); the AX hidden attribute works for all of them.
     private func setHidden(_ app: NSRunningApplication, _ hidden: Bool) {
         if isTrusted {
-            let element = AXUIElementCreateApplication(app.processIdentifier)
+            let element = Self.element(for: app)
             let value: CFBoolean = hidden ? kCFBooleanTrue : kCFBooleanFalse
             if AXUIElementSetAttributeValue(element, kAXHiddenAttribute as CFString, value) == .success { return }
         }
@@ -268,10 +343,9 @@ final class NativeAppHost: ObservableObject {
     // Waiting for a slow app's window can outlast its selection; raising it after the user moved on would unhide it.
     private func align(_ app: NSRunningApplication, retries: Int, for itemID: UUID) async {
         guard isTrusted else { return }
-        let element = AXUIElementCreateApplication(app.processIdentifier)
         var attempts = retries
         while active?.id == itemID {
-            if let window = Self.mainWindow(of: element) {
+            if let window = hostedWindow(of: app, for: itemID) {
                 placedWindow = (itemID, window)
                 place(window, resize: true)
                 AXUIElementPerformAction(window, kAXRaiseAction as CFString)
