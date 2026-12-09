@@ -3,12 +3,14 @@ import Combine
 import SwiftUI
 
 enum PetFigure: String, CaseIterable, Identifiable {
-    case cat, dog, panda, chick, hayko, beetles
+    case cat, dog, panda, chick, hayko
 
     var id: String { rawValue }
     var label: String { rawValue.capitalized }
     // A 4 × 2 pose sheet in the app bundle, laid out like the ones made for the pets folder.
     var sheet: URL? { Bundle.main.url(forResource: label, withExtension: "png", subdirectory: "Pets") }
+    // A second 4 × 3 sheet with the newer poses (four-frame walk, listening, talking…); optional.
+    var extraSheet: URL? { Bundle.main.url(forResource: "\(label)-2", withExtension: "png", subdirectory: "Pets") }
 }
 
 enum PetSize: String, CaseIterable {
@@ -50,7 +52,7 @@ enum PetActivity: String, CaseIterable {
     }
 }
 
-enum PetPose: Equatable { case idle, walk, jump, fall, held, sleep, work, dance, happy }
+enum PetPose: Equatable { case idle, walk, jump, fall, held, sleep, work, dance, happy, listen, think, talk, shrug, wave, yawn }
 enum PetBadge: Equatable { case heart, notice, sparkle }
 
 struct PetLook: Equatable {
@@ -59,6 +61,7 @@ struct PetLook: Equatable {
     var step = 0
     var facingLeft = false
     var blink = false
+    var breathe = false
     var hungry = false
     var badge: PetBadge?
 }
@@ -125,6 +128,9 @@ final class PetController: ObservableObject {
     private var bubbleTimer: Timer?
     private var perchTimer: Timer?
     private var snoozeTimer: Timer?
+    private var breathTimer: Timer?
+    private var gestureTimer: Timer?
+    private var talkTimer: Timer?
     private var subscriptions: Set<AnyCancellable> = []
 
     private var side: CGFloat { prefs.size.points }
@@ -201,12 +207,16 @@ final class PetController: ObservableObject {
         panel.orderFrontRegardless()
         updateHunger()
         scheduleBlink()
+        startBreathing()
         decide(after: 3)
     }
 
     private func tearDown() {
-        for timer in [motionTimer, decideTimer, blinkTimer, danceTimer, badgeTimer, bubbleTimer, perchTimer] { timer?.invalidate() }
+        for timer in [motionTimer, decideTimer, blinkTimer, danceTimer, badgeTimer, bubbleTimer, perchTimer, breathTimer, gestureTimer, talkTimer] {
+            timer?.invalidate()
+        }
         motionTimer = nil; decideTimer = nil; blinkTimer = nil; danceTimer = nil; badgeTimer = nil; bubbleTimer = nil; perchTimer = nil
+        breathTimer = nil; gestureTimer = nil; talkTimer = nil
         motion = nil
         panel?.orderOut(nil)
         bubble?.orderOut(nil)
@@ -282,7 +292,7 @@ final class PetController: ObservableObject {
             }
             feet.x += target > feet.x ? distance : -distance
             walked += distance
-            let frame = Int(walked / (side * 0.16)) % 2
+            let frame = Int(walked / (side * 0.12)) % 4
             if look.step != frame { look.step = frame }
             place()
         case .hop(let from, let to, let height, let duration, let begin, let then):
@@ -404,10 +414,17 @@ final class PetController: ObservableObject {
             return decide(after: 6)
         }
         if look.pose == .sleep {
-            setPose(.happy)
-            if let sleptAt, Date().timeIntervalSince(sleptAt) > 600 { say(["Oh, you're back!", "*yawn* Hi!", "Morning!"].randomElement()!) }
+            let away = sleptAt.map { Date().timeIntervalSince($0) } ?? 0
             sleptAt = nil
-            return decide(after: 2.5)
+            if away > 600 {
+                gesture(.yawn, seconds: 1.6) { [weak self] in
+                    self?.gesture(.wave, seconds: 1.8)
+                    self?.say(["Oh, you're back!", "Hi again!", "Morning!"].randomElement()!)
+                }
+            } else {
+                setPose(.happy)
+            }
+            return decide(after: 4)
         }
         if prefs.focusStill, model?.focus.phase == .focus {
             setPose(.work)
@@ -425,8 +442,10 @@ final class PetController: ObservableObject {
         } else if prefs.climb, surface == .ground, roll < 0.2, climb() {
         } else if roll < 0.7 {
             wander()
-        } else if roll < 0.82 {
+        } else if roll < 0.8 {
             turnAround()
+        } else if roll < 0.92 {
+            fidget()
         } else {
             setPose(.idle)
         }
@@ -462,6 +481,41 @@ final class PetController: ObservableObject {
         setPose(.idle)
     }
 
+    // A short gesture while standing around; late at night it yawns more.
+    private func fidget() {
+        let hour = Calendar.current.component(.hour, from: Date())
+        let late = hour >= 23 || hour < 6
+        let pose: PetPose = late && Bool.random() ? .yawn : [.think, .wave, .yawn, .listen, .shrug].randomElement()!
+        gesture(pose, seconds: pose == .think ? 2.4 : 1.6)
+    }
+
+    // Holds a pose for a moment and goes back to standing, unless something else took over meanwhile.
+    private func gesture(_ pose: PetPose, seconds: Double, then: (() -> Void)? = nil) {
+        guard motion == nil, grab == nil else { return }
+        setPose(pose)
+        gestureTimer?.invalidate()
+        gestureTimer = Timer.scheduledTimer(withTimeInterval: seconds, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.gestureTimer = nil
+                if self.look.pose == pose { self.setPose(.idle) }
+                then?()
+            }
+        }
+    }
+
+    // Standing still it breathes slowly; the view eases between the two states.
+    private func startBreathing() {
+        breathTimer?.invalidate()
+        breathTimer = Timer.scheduledTimer(withTimeInterval: 1.6, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.look.pose == .idle else { return }
+                self.look.breathe.toggle()
+            }
+        }
+        breathTimer?.tolerance = 0.3
+    }
+
     private func climb() -> Bool {
         let candidates = perches().filter { $0.top - feet.y < 700 && $0.top > feet.y + side * 0.5 }
         guard let perch = candidates.randomElement() else { return false }
@@ -490,7 +544,8 @@ final class PetController: ObservableObject {
     private func setPose(_ pose: PetPose) {
         guard look.pose != pose else { return }
         look.pose = pose
-        if pose != .walk && pose != .dance { look.step = 0 }
+        look.breathe = false
+        if pose != .walk && pose != .dance && pose != .talk { look.step = 0 }
     }
 
     private func scheduleBlink() {
@@ -693,9 +748,28 @@ final class PetController: ObservableObject {
         bubble?.setContentSize(size)
         placeBubble()
         bubble?.orderFrontRegardless()
+        mouth(seconds: min(2.4, 0.6 + Double(text.count) * 0.04))
         bubbleTimer?.invalidate()
         bubbleTimer = Timer.scheduledTimer(withTimeInterval: 2.5 + Double(text.count) * 0.05, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated { self?.bubble?.orderOut(nil) }
+        }
+    }
+
+    // Moves its mouth while a bubble appears, if it is just standing there.
+    private func mouth(seconds: Double) {
+        guard look.pose == .idle || look.pose == .talk, motion == nil, grab == nil else { return }
+        setPose(.talk)
+        let until = Date().addingTimeInterval(seconds)
+        talkTimer?.invalidate()
+        talkTimer = Timer.scheduledTimer(withTimeInterval: 0.16, repeats: true) { [weak self] timer in
+            MainActor.assumeIsolated {
+                guard let self, self.look.pose == .talk, Date() < until else {
+                    timer.invalidate()
+                    if self?.look.pose == .talk { self?.setPose(.idle) }
+                    return
+                }
+                self.look.step = 1 - self.look.step
+            }
         }
     }
 
@@ -769,6 +843,9 @@ struct PetFigureView: View {
         GeometryReader { geo in
             let scale = min(geo.size.width, geo.size.height) / 100
             figure
+                // Breathing is a slight stretch rather than a frame swap, so it matches the blink frame drawn with idle.
+                .scaleEffect(x: 1, y: look.breathe ? 1.025 : 1, anchor: .bottom)
+                .animation(.easeInOut(duration: 1.4), value: look.breathe)
                 .rotationEffect(.degrees(look.pose == .dance ? (look.step == 0 ? -8 : 8) : 0), anchor: .bottom)
                 .offset(y: look.pose == .dance && look.step == 1 ? -4 * scale : 0)
                 .scaleEffect(x: look.facingLeft ? -1 : 1)
@@ -824,7 +901,7 @@ struct PetSettings: View {
                 TextField("Name", text: $name)
             }
             Section("Look") {
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 6), spacing: 10) {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: PetFigure.allCases.count), spacing: 10) {
                     ForEach(choices, id: \.tag) { item in
                         Button { figure = item.tag } label: {
                             VStack(spacing: 4) {
@@ -864,14 +941,20 @@ struct PetSettings: View {
     }
 }
 
-// Each figure is a 4 × 2 sheet of poses in Resources/Pets (order below). Every pose is cropped to its drawing, then
-// all poses are scaled alike and stood on the same baseline, so a loosely drawn sheet still lines up.
+// Each figure is a 4 × 2 sheet of poses in Resources/Pets, plus an optional 4 × 3 "<Name>-2" sheet (order below).
+// Every pose is cropped to its drawing, then all poses are scaled alike and stood on the same baseline, so a loosely
+// drawn sheet still lines up. The second sheet is drawn at its own size, so its standing pose is matched to the first one's.
 enum PetFrame: CaseIterable {
     case idle, blink, walk1, walk2, surprised, happy, sleep, work
+    case stand, breathe, listen, think, step1, step2, step3, step4, talk, shrug, wave, yawn
+
+    static let first: [PetFrame] = [.idle, .blink, .walk1, .walk2, .surprised, .happy, .sleep, .work]
+    static let second: [PetFrame] = [.stand, .breathe, .listen, .think, .step1, .step2, .step3, .step4, .talk, .shrug, .wave, .yawn]
 }
 
 struct PetPack {
     let frames: [PetFrame: NSImage]
+    var hasSecondSheet: Bool { frames[.step1] != nil }
 }
 
 @MainActor
@@ -880,17 +963,22 @@ enum PetPacks {
 
     static func pack(_ figure: PetFigure) -> PetPack? {
         if let hit = loaded[figure] { return hit }
-        guard let url = figure.sheet, let sheet = NSImage(contentsOf: url)?.cgImage(forProposedRect: nil, context: nil, hints: nil)
-        else { return nil }
-        let width = sheet.width / 4, height = sheet.height / 2
-        var cut: [PetFrame: CGImage] = [:]
-        for (index, frame) in PetFrame.allCases.enumerated() {
-            let cell = CGRect(x: (index % 4) * width, y: (index / 4) * height, width: width, height: height)
-            if let piece = sheet.cropping(to: cell).flatMap(trim) { cut[frame] = piece }
+        guard let url = figure.sheet else { return nil }
+        var cut = cells(url, columns: 4, rows: 2, frames: PetFrame.first)
+        guard let idle = cut[.idle] else { return nil }
+        var factor: [PetFrame: CGFloat] = [:]
+        if let extra = figure.extraSheet {
+            let more = cells(extra, columns: 4, rows: 3, frames: PetFrame.second)
+            if let stand = more[.stand] {
+                let ratio = CGFloat(idle.height) / CGFloat(stand.height)
+                for (frame, image) in more {
+                    cut[frame] = image
+                    factor[frame] = ratio
+                }
+            }
         }
-        guard cut[.idle] != nil else { return nil }
-        let tallest = CGFloat(cut.values.map(\.height).max() ?? 1)
-        let widest = CGFloat(cut.values.map(\.width).max() ?? 1)
+        let tallest = cut.map { CGFloat($0.value.height) * (factor[$0.key] ?? 1) }.max() ?? 1
+        let widest = cut.map { CGFloat($0.value.width) * (factor[$0.key] ?? 1) }.max() ?? 1
         let canvas: CGFloat = 256
         let scale = min((canvas - 8) / tallest, (canvas - 4) / widest)
         var frames: [PetFrame: NSImage] = [:]
@@ -899,13 +987,25 @@ enum PetPacks {
                                           space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
             else { continue }
             context.interpolationQuality = .high
-            let size = CGSize(width: CGFloat(image.width) * scale, height: CGFloat(image.height) * scale)
+            let s = scale * (factor[frame] ?? 1)
+            let size = CGSize(width: CGFloat(image.width) * s, height: CGFloat(image.height) * s)
             context.draw(image, in: CGRect(x: (canvas - size.width) / 2, y: 2, width: size.width, height: size.height))
             if let out = context.makeImage() { frames[frame] = NSImage(cgImage: out, size: NSSize(width: canvas, height: canvas)) }
         }
         let pack = PetPack(frames: frames)
         loaded[figure] = pack
         return pack
+    }
+
+    private static func cells(_ url: URL, columns: Int, rows: Int, frames: [PetFrame]) -> [PetFrame: CGImage] {
+        guard let sheet = NSImage(contentsOf: url)?.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return [:] }
+        let width = sheet.width / columns, height = sheet.height / rows
+        var cut: [PetFrame: CGImage] = [:]
+        for (index, frame) in frames.enumerated() {
+            let cell = CGRect(x: (index % columns) * width, y: (index / columns) * height, width: width, height: height)
+            if let piece = sheet.cropping(to: cell).flatMap(trim) { cut[frame] = piece }
+        }
+        return cut
     }
 
     // Crops a transparent cell to its drawing.
@@ -931,7 +1031,7 @@ private struct PackFigure: View {
     let pack: PetPack
 
     var body: some View {
-        if let image = pack.frames[frame] ?? pack.frames[.idle] {
+        if let image = pack.frames[frame] ?? pack.frames[fallback] ?? pack.frames[.idle] {
             Image(nsImage: image).resizable().interpolation(.high).aspectRatio(contentMode: .fit)
         }
     }
@@ -941,15 +1041,33 @@ private struct PackFigure: View {
         case .sleep: return .sleep
         case .work: return .work
         case .held, .fall: return .surprised
-        case .jump: return .walk2
-        case .walk: return look.step == 0 ? .walk1 : .walk2
+        case .jump: return pack.hasSecondSheet ? .step2 : .walk2
+        case .walk:
+            if pack.hasSecondSheet { return [.step1, .step2, .step3, .step4][look.step % 4] }
+            return look.step % 2 == 0 ? .walk1 : .walk2
         case .dance: return look.step == 0 ? .happy : .idle
         case .happy: return .happy
+        case .listen: return .listen
+        case .think: return .think
+        case .talk: return look.step == 0 ? .talk : .stand
+        case .shrug: return .shrug
+        case .wave: return .wave
+        case .yawn: return .yawn
         case .idle:
             if look.blink { return .blink }
             if look.badge == .notice { return .surprised }
             if look.badge == .heart { return .happy }
             return .idle
+        }
+    }
+
+    // Figures without the second sheet stand in their closest older pose.
+    private var fallback: PetFrame {
+        switch look.pose {
+        case .listen, .shrug: return .surprised
+        case .wave: return .happy
+        case .yawn: return .blink
+        default: return .idle
         }
     }
 }
